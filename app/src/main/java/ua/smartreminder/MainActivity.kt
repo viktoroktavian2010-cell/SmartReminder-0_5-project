@@ -1,0 +1,273 @@
+package ua.smartreminder
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
+import android.os.*
+import android.app.AlarmManager
+import android.app.NotificationManager
+import android.content.Intent
+import android.provider.Settings
+import androidx.lifecycle.lifecycleScope
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.*
+import java.text.SimpleDateFormat
+import java.util.*
+import kotlinx.coroutines.launch
+
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import java.time.*
+fun fmt(p: String, t: Long) = SimpleDateFormat(p, Locale("ru")).format(Date(t))
+
+var resumes by mutableIntStateOf(0)
+
+class MainActivity : ComponentActivity() {
+  private var warning by mutableStateOf<String?>(null)
+  private var fix: Intent? = null
+  override fun onResume() {
+    resumes++
+    super.onResume()
+    createChannels(this)
+    val pkg = android.net.Uri.parse("package:$packageName")
+    when {
+      !getSystemService(NotificationManager::class.java).areNotificationsEnabled() -> {
+        warning = "Уведомления выключены. Нажмите, чтобы включить"
+        fix = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+      }
+      Build.VERSION.SDK_INT >= 31 && !getSystemService(AlarmManager::class.java).canScheduleExactAlarms() -> {
+        warning = "Нет доступа к точным будильникам. Нажмите, чтобы разрешить"
+        fix = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkg)
+      }
+      else -> warning = null
+    }
+    lifecycleScope.launch { Reminders.restoreAll(applicationContext) }
+  }
+  override fun onCreate(s: Bundle?) {
+    super.onCreate(s)
+    if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
+    val focus = intent.getIntExtra("id", 0)
+    val prefs = getSharedPreferences("ui", MODE_PRIVATE)
+    setContent {
+      var dark by remember { mutableStateOf(prefs.getBoolean("dark", true)) }
+      LaunchedEffect(dark) {
+        val bar = SystemBarStyle.auto(0, 0) { dark }
+        enableEdgeToEdge(bar, bar)
+      }
+      val colors = if (dark) darkColorScheme(primary = Color(0xFFD4AF37), onPrimary = Color.Black,
+        background = Color(0xFF0B0C10), surface = Color(0xFF15171D), onSurfaceVariant = Color(0xFFA9ABB3))
+      else lightColorScheme(primary = Color(0xFF7A5C00), onPrimary = Color.White,
+        background = Color(0xFFF6F7F9), surface = Color.White, onSurfaceVariant = Color(0xFF5C606B))
+      MaterialTheme(colors) { Surface(Modifier.fillMaxSize(), color = colors.background) {
+        Column(Modifier.safeDrawingPadding()) {
+          warning?.let { w -> TextButton({ fix?.let { startActivity(it) } }) { Text(w) } }
+          Home(focus, dark) { dark = !dark; prefs.edit().putBoolean("dark", dark).apply() }
+        }
+      } }
+    }
+  }
+}
+
+fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefault()).toLocalDate()
+
+@Composable fun Pick(items: List<String>, selected: Int, columns: Int, pick: (Int) -> Unit) =
+  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    items.indices.chunked(columns).forEach { row ->
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        row.forEach { i ->
+          val on = i == selected
+          Surface({ pick(i) }, Modifier.weight(1f).heightIn(min = 48.dp), shape = RoundedCornerShape(14.dp),
+            color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface) {
+            Box(Modifier.padding(6.dp), Alignment.Center) { Text(items[i], textAlign = TextAlign.Center, fontSize = 13.sp) }
+          }
+        }
+      }
+    }
+  }
+
+@Composable fun Home(focus: Int, dark: Boolean, toggle: () -> Unit) {
+  val c = LocalContext.current; val scope = rememberCoroutineScope()
+  val all by remember { Db.dao(c).observe() }.collectAsState(emptyList())
+  var tab by remember { mutableIntStateOf(if (focus != 0) 1 else 0) }
+  var cat by remember { mutableIntStateOf(-1) }
+  var calendar by remember { mutableStateOf(false) }
+  var settings by remember { mutableStateOf(false) }
+  var adding by remember { mutableStateOf(false) }
+  var eventDay by remember { mutableStateOf<LocalDate?>(null) }
+  var month by remember { mutableStateOf(YearMonth.now()) }
+  var chosen by remember { mutableStateOf(LocalDate.now()) }
+  val now = System.currentTimeMillis(); val today = LocalDate.now()
+  val muted = MaterialTheme.colorScheme.onSurfaceVariant
+  val shown = if (calendar) all.filter { day(it.dueAt) == chosen }
+    else all.filter { cat < 0 || it.category == cat }.filter {
+      when (tab) { 0 -> day(it.dueAt) == today; 1 -> !it.done; 2 -> !it.done && it.dueAt < now; else -> it.done }
+    }.sortedByDescending { it.id == focus }
+  BackHandler(calendar) { calendar = false }
+  Box(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 96.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp)) {
+      item {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Column(Modifier.weight(1f)) {
+            Text(if (calendar) "Календарь" else "Мои напоминания", fontSize = 20.sp)
+            Text(fmt("EEEE, d MMMM", now), color = muted)
+          }
+          IconButton({ calendar = !calendar }) { Text(if (calendar) "☰" else "📅", fontSize = 20.sp) }
+          IconButton(toggle) { Text(if (dark) "☀" else "☾", fontSize = 22.sp) }
+          IconButton({ settings = true }) { Text("⚙", fontSize = 22.sp) }
+        }
+      }
+      if (calendar) item {
+        val first = YearMonth.now(); val last = today.plusYears(1)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          TextButton({ month = month.minusMonths(1) }, enabled = month > first) { Text("‹", fontSize = 26.sp) }
+          Text(fmt("LLLL yyyy", month.atDay(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()),
+            Modifier.weight(1f), textAlign = TextAlign.Center, fontSize = 18.sp)
+          TextButton({ month = month.plusMonths(1) }, enabled = month < YearMonth.from(last)) { Text("›", fontSize = 26.sp) }
+        }
+        Row { "Пн Вт Ср Чт Пт Сб Вс".split(" ").forEach { Text(it, Modifier.weight(1f), muted, textAlign = TextAlign.Center) } }
+        val cells = List(month.atDay(1).dayOfWeek.value - 1) { null } + (1..month.lengthOfMonth()).map { month.atDay(it) }
+        cells.chunked(7).forEach { week ->
+          Row {
+            (week + List(7 - week.size) { null }).forEach { d ->
+              Box(Modifier.weight(1f).heightIn(min = 48.dp)
+                .background(if (d == chosen) MaterialTheme.colorScheme.primary.copy(alpha = .22f) else Color.Transparent, RoundedCornerShape(12.dp))
+                .clickable(d != null && d >= today && d <= last) { chosen = d!! }, Alignment.Center) {
+                if (d != null) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                  Text("${d.dayOfMonth}", color = if (d < today || d > last) muted.copy(alpha = .4f) else MaterialTheme.colorScheme.onSurface)
+                  Text(if (all.any { !it.done && day(it.dueAt) == d }) "•" else " ", color = MaterialTheme.colorScheme.primary, lineHeight = 10.sp)
+                }
+              }
+            }
+          }
+        }
+      } else item {
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+          Pick(categories.mapIndexed { i, s -> s.replaceFirst(" ", "\n") + " · ${all.count { !it.done && it.category == i }}" }, cat, 3) { cat = if (cat == it) -1 else it }
+          Pick(listOf("Сегодня", "Активные", "Истекло", "Готово"), tab, 4) { tab = it }
+        }
+      }
+      if (shown.isEmpty()) item { Text(if (calendar) "На этот день событий нет" else "Здесь пока пусто. Нажмите «Добавить»", color = muted) }
+      items(shown, key = { it.id }) { t ->
+        var menu by remember { mutableStateOf(false) }
+        Card(colors = CardDefaults.cardColors(MaterialTheme.colorScheme.surface)) {
+          Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(t.done, { scope.launch { if (t.done) Reminders.restore(c, t.id) else Reminders.done(c, t.id, t.seriesAt) } })
+            Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+              Text(listOf("", "❗ ", "‼️ ")[t.priority] + t.title, fontSize = 17.sp,
+                textDecoration = if (t.done) TextDecoration.LineThrough else null)
+              Text("${fmt("d MMM, HH:mm", t.dueAt)}, ${categories[t.category]}" + if (t.lead > 0) ". Напомним за день" else "",
+                color = if (!t.done && t.dueAt < now) MaterialTheme.colorScheme.error else muted, fontSize = 13.sp)
+              if (t.note.isNotBlank()) Text(t.note, color = muted, fontSize = 13.sp)
+            }
+            Box {
+              TextButton({ menu = true }) { Text("⋮", fontSize = 20.sp) }
+              DropdownMenu(menu, { menu = false }) {
+                if (!t.done) {
+                  DropdownMenuItem({ Text("Перенести") }, { menu = false; pickDateTime(c, t.dueAt, dark) { scope.launch { Reminders.snooze(c, t.id, it) } } })
+                }
+                DropdownMenuItem({ Text("Удалить") }, { menu = false; scope.launch { Reminders.delete(c, t.id) } })
+              }
+            }
+          }
+        }
+      }
+    }
+    ExtendedFloatingActionButton({ eventDay = if (calendar) chosen else null; adding = true },
+      Modifier.align(Alignment.BottomEnd).padding(16.dp)) { Text("+ Добавить") }
+  }
+  if (settings) SettingsDialog { settings = false }
+  if (adding) AddDialog(eventDay, maxOf(cat, 0), dark, { adding = false }) { scope.launch { Reminders.add(c, it) }; adding = false }
+}
+
+fun pickDateTime(c: android.content.Context, from: Long, dark: Boolean, result: (Long) -> Unit) {
+  val style = if (dark) android.R.style.Theme_DeviceDefault_Dialog_Alert else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
+  val k = Calendar.getInstance().apply { timeInMillis = from }
+  DatePickerDialog(c, style, { _, y, m, d ->
+    TimePickerDialog(c, style, { _, h, min ->
+      k.set(y, m, d, h, min, 0); k.set(Calendar.MILLISECOND, 0)
+      if (k.timeInMillis > System.currentTimeMillis()) result(k.timeInMillis)
+      else Toast.makeText(c, "Выберите время в будущем", Toast.LENGTH_SHORT).show()
+    }, k[Calendar.HOUR_OF_DAY], k[Calendar.MINUTE], true).show()
+  }, k[Calendar.YEAR], k[Calendar.MONTH], k[Calendar.DAY_OF_MONTH]).apply { datePicker.minDate = System.currentTimeMillis() - 1000 }.show()
+}
+
+@Composable fun AddDialog(event: LocalDate?, start: Int, dark: Boolean, close: () -> Unit, save: (Task) -> Unit) {
+  val c = LocalContext.current
+  var title by remember { mutableStateOf("") }; var note by remember { mutableStateOf("") }
+  var cat by remember { mutableIntStateOf(start) }; var pr by remember { mutableIntStateOf(0) }
+  var rep by remember { mutableIntStateOf(0) }
+  var due by remember {
+    val soon = System.currentTimeMillis() / 60_000 * 60_000 + 3_600_000
+    val morning = event?.atTime(9, 0)?.atZone(ZoneId.systemDefault())?.toInstant()?.toEpochMilli()
+    mutableLongStateOf(if (morning != null && morning > System.currentTimeMillis()) morning else soon)
+  }
+  AlertDialog(close,
+    title = { Text(if (event != null) "Новое событие" else "Новая задача") },
+    confirmButton = { TextButton({
+      val now = System.currentTimeMillis()
+      val lead = if (event != null) 1 else 0
+      if (due <= now) Toast.makeText(c, "Это время уже прошло", Toast.LENGTH_SHORT).show()
+      else save(Task(title = title.trim(), category = cat, dueAt = due, priority = pr, note = note, nag = 0,
+        repeat = if (event != null) 0 else rep, lead = lead, nextAlarm = alarmFor(due, lead, now)))
+    }, enabled = title.isNotBlank()) { Text("Сохранить") } },
+    dismissButton = { TextButton(close) { Text("Отмена") } },
+    text = {
+      Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
+        OutlinedTextField(title, { title = it }, label = { Text("Название") })
+        OutlinedButton({ pickDateTime(c, due, dark) { due = it } }, Modifier.fillMaxWidth()) { Text(fmt("d MMMM yyyy, HH:mm", due)) }
+        if (event != null) Text("Напомним один раз: за день до даты. Если до неё меньше суток, то в назначенное время.", fontSize = 13.sp)
+        Pick(categories, cat, 2) { cat = it }
+        if (event == null) { Text("Повтор"); Pick(listOf("Нет", "День", "Неделя", "Месяц"), rep, 2) { rep = it } }
+        Pick(listOf("Обычный", "Важный", "Срочный"), pr, 3) { pr = it }
+        OutlinedTextField(note, { note = it }, label = { Text("Заметка") })
+      }
+    })
+}
+
+@Composable fun SettingsDialog(close: () -> Unit) {
+  val c = LocalContext.current
+  var sound by remember { mutableIntStateOf(prefs(c).getInt("sound", 0)) }
+  var vib by remember { mutableStateOf(prefs(c).getBoolean("vib", true)) }
+  resumes // обновить статусы после возврата из настроек Android
+  val pkg = android.net.Uri.parse("package:${c.packageName}")
+  val notify = c.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
+  val exact = Build.VERSION.SDK_INT < 31 || c.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
+  val battery = c.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(c.packageName)
+  fun app(action: String) = Intent(action).putExtra(Settings.EXTRA_APP_PACKAGE, c.packageName)
+  @Composable fun status(name: String, ok: Boolean, open: Intent) =
+    TextButton({ c.startActivity(open) }, Modifier.fillMaxWidth()) {
+      Text(name, Modifier.weight(1f)); Text(if (ok) "✓" else "Настроить")
+    }
+  AlertDialog(close,
+    title = { Text("Настройки") },
+    confirmButton = { TextButton(close) { Text("Готово") } },
+    text = {
+      Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+        Text("Звук")
+        Pick(sounds, sound, 2) { sound = it; prefs(c).edit().putInt("sound", it).apply(); createChannels(c) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Text("Вибрация", Modifier.weight(1f))
+          Switch(vib, { vib = it; prefs(c).edit().putBoolean("vib", it).apply(); createChannels(c) })
+        }
+        OutlinedButton({ testNotification(c) }, Modifier.fillMaxWidth()) { Text("Проверить сигнал") }
+        Text("Разрешения")
+        status("Уведомления", notify, app(Settings.ACTION_APP_NOTIFICATION_SETTINGS))
+        status("Точное время", exact, if (Build.VERSION.SDK_INT >= 31) Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkg)
+          else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg))
+        status("Работа без ограничений батареи", battery, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+      }
+    })
+}
