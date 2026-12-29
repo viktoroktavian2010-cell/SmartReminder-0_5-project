@@ -111,3 +111,5 @@
 Подключить календарь=Connect calendar
 Идёт обмен…=Syncing…
 Ещё не синхронизировано=Not synced yet
+Синхронизировано: в календарь %s, из календаря %s, удалено %s=Synced: %s sent, %s received, %s removed
+Пропало много событий, удаление пропущено=Many events disappeared, deletion skipped
