@@ -22,3 +22,4 @@ dependencies {
   debugImplementation("androidx.compose.ui:ui-test-manifest")
   ksp("androidx.room:room-compiler:2.6.1")
 }
+tasks.withType<Test>().configureEach { testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL } }
