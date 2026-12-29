@@ -114,6 +114,7 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
   var calendar by remember { mutableStateOf(false) }
   var settings by remember { mutableStateOf(false) }
   val free = holidays()
+  val speak = rememberSpeaker()
   var heard by remember { mutableStateOf<String?>(null) }
   var month by remember { mutableStateOf(YearMonth.now()) }
   var chosen by remember { mutableStateOf(LocalDate.now()) }
@@ -137,6 +138,10 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
             }
             WeatherButton()
             VoiceButton { phrase ->
+              if (isTodayQuery(phrase)) {
+                scope.launch { speak(todaySummary(Db.dao(c).active(), System.currentTimeMillis())) }
+                return@VoiceButton
+              }
               val task = parseVoice(phrase)
               val time = System.currentTimeMillis()
               if (task.title.isNotBlank() && task.nextAlarm > 0 && task.dueAt > time) {
