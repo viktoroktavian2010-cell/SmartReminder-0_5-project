@@ -147,3 +147,8 @@
 Ваше удобное окно=Your best window
 Вы часто закрываете задачи с %s:00 до %s:00=You often finish tasks from %s:00 to %s:00
 Пока изучаю ваши привычки=Still learning your habits
+Будильник=Alarm
+Нажмите «Выключить», чтобы остановить=Press “Turn off” to stop
+Выключить=Turn off
+Изменить=Change
+Будильник: %s=Alarm: %s
