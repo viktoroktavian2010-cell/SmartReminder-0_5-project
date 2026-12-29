@@ -1,14 +1,5 @@
 package ua.smartreminder
 
-import androidx.compose.foundation.*
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.*
-
 /** keys: начала слов на русском, украинском и английском. category: индекс в списке категорий или -1. */
 class Tag(val name: String, val color: Long, val category: Int, keys: String) {
   val keys = keys.split(" ")
@@ -34,26 +25,3 @@ fun tagsOf(text: String): List<Tag> {
 }
 
 fun autoCategory(title: String): Int? = tagsOf(title).firstOrNull { it.category >= 0 }?.category
-
-/** Каждое слово запроса должно найтись в названии, заметке, категории или тегах. «#тег» ищет только по тегу. */
-fun matches(t: Task, query: String): Boolean {
-  val tags = tagsOf("${t.title} ${t.note}").joinToString(" ") { "#${it.name} #${tr(it.name)}" }
-  val text = "${t.title} ${t.note} ${categories[t.category]} ${tr(categories[t.category])} $tags".lowercase()
-  return query.lowercase().trim().split(" ").all { it in text }
-}
-
-@Composable fun TagLabels(t: Task, pick: (String) -> Unit) {
-  val tags = tagsOf("${t.title} ${t.note}")
-  if (tags.isEmpty()) return
-  Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 4.dp), Arrangement.spacedBy(6.dp)) {
-    tags.forEach { tag ->
-      Text("#" + tr(tag.name), Modifier.background(Color(tag.color), RoundedCornerShape(10.dp))
-        .clickable { pick("#" + tr(tag.name)) }.padding(horizontal = 8.dp, vertical = 3.dp), Color.White, fontSize = 12.sp)
-    }
-  }
-}
-
-@Composable fun SearchField(query: String, change: (String) -> Unit) =
-  OutlinedTextField(query, change, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(24.dp),
-    placeholder = { Text(tr("Поиск задач и #тегов")) },
-    trailingIcon = { if (query.isNotEmpty()) TextButton({ change("") }) { Text("✕") } })

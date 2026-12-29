@@ -114,16 +114,12 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
   var calendar by remember { mutableStateOf(false) }
   var settings by remember { mutableStateOf(false) }
   val free = holidays()
-  var query by remember { mutableStateOf("") }
   var heard by remember { mutableStateOf<String?>(null) }
-  var adding by remember { mutableStateOf(false) }
-  var eventDay by remember { mutableStateOf<LocalDate?>(null) }
   var month by remember { mutableStateOf(YearMonth.now()) }
   var chosen by remember { mutableStateOf(LocalDate.now()) }
   val now = System.currentTimeMillis(); val today = LocalDate.now()
   val muted = MaterialTheme.colorScheme.onSurfaceVariant
-  val shown = if (!calendar && query.isNotBlank()) all.filter { matches(it, query) }.sortedBy { it.done }
-    else if (calendar) all.filter { day(it.dueAt) == chosen }
+  val shown = if (calendar) all.filter { day(it.dueAt) == chosen }
     else all.filter { cat < 0 || it.category == cat }.filter {
       when (tab) { 0 -> day(it.dueAt) == today; 1 -> !it.done; 2 -> !it.done && it.dueAt < now; else -> it.done }
     }.sortedByDescending { it.id == focus }
@@ -210,10 +206,9 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
         }
       }
       if (calendar) free[chosen]?.let { name -> item { Text("★ $name", color = MaterialTheme.colorScheme.primary) } }
-      if (!calendar) item { SearchField(query) { query = it } }
-      if (!calendar && query.isBlank()) item { AssistantCard(all) }
-      if (!calendar && query.isBlank()) item { Adaptive.Card() }
-      if (shown.isEmpty()) item { Text(if (calendar) tr("На этот день событий нет") else tr("Здесь пока пусто. Нажмите «Добавить»"), color = muted) }
+      if (!calendar) item { AssistantCard(all) }
+      if (!calendar) item { Adaptive.Card() }
+      if (shown.isEmpty()) item { Text(if (calendar) tr("На этот день событий нет") else tr("Здесь пока пусто. Нажмите «Добавить»").substringBefore('.'), color = muted) }
       items(shown, key = { it.id }) { t ->
         var menu by remember { mutableStateOf(false) }
         Card(Modifier.pointerInput(t.id) {
@@ -232,7 +227,6 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
               Text("${fmt("d MMM, HH:mm", t.dueAt)}, ${tr(categories[t.category])}" + if (t.lead > 0) tr(". Напомним за день") else "",
                 color = if (!t.done && t.dueAt < now) MaterialTheme.colorScheme.error else muted, fontSize = 13.sp)
               if (t.note.isNotBlank()) Text(t.note, color = muted, fontSize = 13.sp)
-              TagLabels(t) { calendar = false; query = it }
             }
             Box {
               TextButton({ menu = true }) { Text("⋮", fontSize = 20.sp) }
@@ -246,12 +240,6 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
           }
         }
       }
-    }
-    Box(Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 92.dp).size(60.dp)
-      .shadow(12.dp, RoundedCornerShape(30.dp))
-      .background(Brush.linearGradient(listOf(Color(0xFFF1E2B8), Gold, Color(0xFF7D6432))), RoundedCornerShape(30.dp))
-      .clickable(onClickLabel = tr("Добавить")) { eventDay = if (calendar) chosen else null; adding = true }, Alignment.Center) {
-      Text("+", color = Color.Black, fontSize = 32.sp)
     }
     Row(Modifier.align(Alignment.BottomCenter).padding(12.dp).fillMaxWidth().glass(r = 28.dp)) {
       listOf(Triple(HOME, "Главная", !calendar), Triple(CAL, "Календарь", calendar), Triple(GEAR, tr("Настройки"), false)).forEachIndexed { i, (icon, name, on) ->
@@ -268,7 +256,6 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
     val draft = remember(phrase) { parseVoice(phrase) }
     AddDialog(null, draft.category, dark, { heard = null }, draft) { scope.launch { Reminders.add(c, it) }; heard = null }
   }
-  if (adding) AddDialog(eventDay, maxOf(cat, 0), dark, { adding = false }) { scope.launch { Reminders.add(c, it) }; adding = false }
 }
 
 fun pickDateTime(c: android.content.Context, from: Long, dark: Boolean, result: (Long) -> Unit) {

@@ -21,9 +21,24 @@ import java.time.*
 
 const val MIC = "M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3M6 11a6 6 0 0 0 12 0M12 17v4"
 
+private val numbers = mapOf("один" to 1, "одну" to 1, "два" to 2, "две" to 2, "три" to 3, "четыре" to 4, "пять" to 5, "шесть" to 6,
+  "семь" to 7, "восемь" to 8, "девять" to 9, "десять" to 10, "одиннадцать" to 11, "двенадцать" to 12, "тринадцать" to 13,
+  "четырнадцать" to 14, "пятнадцать" to 15, "шестнадцать" to 16, "семнадцать" to 17, "восемнадцать" to 18, "девятнадцать" to 19,
+  "двадцать" to 20, "тридцать" to 30, "сорок" to 40, "пятьдесят" to 50)
+private val word = numbers.keys.sortedByDescending { it.length }.joinToString("|") // «тридцать» раньше «три»
+private val number = "(?:(?:двадцать|тридцать|сорок|пятьдесят) (?:$word)|$word)"
+
+/** «в семь тридцать» -> «в 7 30», «через два часа» -> «через 2 часа», «в час дня» -> «в 1 дня». */
+private fun digits(text: String): String = text
+  .replace(Regex(" в час(?= (дня|ночи) )"), " в 1")
+  .replace(Regex("(?<= (в|через) )$number(?: $number)?(?= )(?! раз)")) { m ->
+    // Два числа подряд: часы и минуты («двадцать пять» считается одним числом).
+    Regex(number).findAll(m.value).joinToString(" ") { n -> "%02d".format(n.value.split(" ").sumOf { numbers.getValue(it) }) }
+  }
+
 /** Локальный разбор русской фразы: название, дата, время, категория, приоритет. */
 fun parseVoice(phrase: String, now: ZonedDateTime = ZonedDateTime.now()): Task {
-  var rest = " ${phrase.lowercase()} "
+  var rest = digits(" ${phrase.lowercase().trimEnd('.', '!', '?')} ")
   fun take(pattern: String): MatchResult? = Regex(pattern).find(rest)?.also { rest = rest.replaceRange(it.range, " ") }
   var due: ZonedDateTime? = null
   take(" через (\\d+ |полтора |)(минут[уы]?|час(а|ов)?)(?= )")?.let {
@@ -44,6 +59,8 @@ fun parseVoice(phrase: String, now: ZonedDateTime = ZonedDateTime.now()): Task {
     val m = time?.groupValues?.get(3)?.toIntOrNull() ?: 0
     val part = time?.groupValues?.get(6)?.trim()
     if ((part == "вечера" || part == "дня") && h < 12) h += 12
+    else if (part == "ночи" && h == 12) h = 0
+    else if (part.isNullOrEmpty() && time != null && h in 1..7) h += 12 // «в пять» = 17:00
     var d = now.plusDays(days ?: 0).withHour(h.coerceAtMost(23)).withMinute(m.coerceAtMost(59)).withSecond(0).withNano(0)
     if (days == null && !d.isAfter(now)) d = d.plusDays(1)
     due = d
