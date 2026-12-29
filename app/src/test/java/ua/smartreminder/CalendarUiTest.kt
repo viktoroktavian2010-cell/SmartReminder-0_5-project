@@ -40,4 +40,14 @@ class CalendarUiTest {
     // открылось окно нового события
     assertTrue(org.robolectric.shadows.ShadowDialog.getLatestDialog()?.isShowing == true)
   }
+
+  @Test fun settingsOrder() {
+    prefs(androidx.test.core.app.ApplicationProvider.getApplicationContext()).edit().putString("country", "UA").commit()
+    rule.setContent { MaterialTheme(ObsidianColors) { Home(0, true) {} } }
+    rule.onNodeWithText("Настройки").performClick()
+    fun top(text: String) = rule.onNodeWithText(text).getUnclippedBoundsInRoot().top
+    val order = listOf("Вибрация", "Проверить сигнал", "Умные подсказки", "Регион", "Будильник", "Разрешения", "Работа без ограничений батареи")
+    order.zipWithNext().forEach { (a, b) -> assertTrue("$a выше $b", top(a) < top(b)) }
+    rule.onNodeWithText("GB").assertDoesNotExist()
+  }
 }

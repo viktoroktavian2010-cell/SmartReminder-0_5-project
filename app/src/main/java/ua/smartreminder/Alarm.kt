@@ -193,8 +193,8 @@ class RingActivity : Activity() {
   }
 }
 
-/** Значок будильника в верхней панели. */
-@Composable fun AlarmButton() {
+/** Будильник в настройках. */
+@Composable fun AlarmSettings() {
   val c = LocalContext.current
   var at by remember { mutableLongStateOf(WakeAlarm.at(c)) }
   var menu by remember { mutableStateOf(false) }
@@ -212,10 +212,10 @@ class RingActivity : Activity() {
         c.startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:${c.packageName}")))
     }, 7, 0, true).show()
   }
-  Column(Modifier.widthIn(min = 40.dp).heightIn(min = 48.dp).clickable(onClickLabel = tr("Будильник")) { if (at == 0L) pick() else menu = true },
-    Arrangement.Center, Alignment.CenterHorizontally) {
+  Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { if (at == 0L) pick() else menu = true }, verticalAlignment = Alignment.CenterVertically) {
     LineIcon(ALARM_CLOCK, 28.dp)
-    if (at != 0L) Text(fmt("HH:mm", at), color = MaterialTheme.colorScheme.primary, fontSize = 11.sp)
+    Text(tr("Будильник"), Modifier.weight(1f).padding(start = 12.dp))
+    Text(if (at == 0L) tr("Настроить") else fmt("HH:mm", at), color = MaterialTheme.colorScheme.primary)
   }
   if (menu) AlertDialog(onDismissRequest = { menu = false },
     title = { Text(tr("Будильник: %s", fmt("d MMMM, HH:mm", at))) },

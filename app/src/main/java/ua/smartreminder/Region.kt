@@ -42,14 +42,14 @@ fun tr(s: String, vararg args: Any?): String {
 
 private fun country(c: Context) = prefs(c).getString("country", "")!!.ifEmpty {
   c.getSystemService(TelephonyManager::class.java).networkCountryIso.ifEmpty { Resources.getSystem().configuration.locales[0].country }.ifEmpty { "UA" }
-}.uppercase(Locale.ROOT).let { if (it in listOf("UA", "US", "GB")) it else "UA" }
+}.uppercase(Locale.ROOT).let { if (it in listOf("UA", "US")) it else "UA" }
 
 /** Праздники на этот и следующий год, с кэшем для работы без сети. */
 @Composable fun holidays(): Map<LocalDate, String> {
   val c = LocalContext.current
   var map by remember { mutableStateOf(emptyMap<LocalDate, String>()) }
-  val code = country(c); val own = lang
-  LaunchedEffect(code, own, resumes) {
+  val code = country(c)
+  LaunchedEffect(code, resumes) {
     map = withContext(Dispatchers.IO) {
       val year = LocalDate.now().year
       (year..year + 1).flatMap { y ->
@@ -58,7 +58,7 @@ private fun country(c: Context) = prefs(c).getString("country", "")!!.ifEmpty {
           URL("https://date.nager.at/api/v3/PublicHolidays/$y/$code").readText().also { if (it.startsWith("[")) prefs(c).edit().putString(key, it).apply() }
         } catch (e: Exception) { "[]" }
         val a = try { JSONArray(json) } catch (e: Exception) { JSONArray() }
-        (0 until a.length()).map { a.getJSONObject(it).let { h -> LocalDate.parse(h.getString("date")) to h.getString(if (own != "en" && code == "UA") "localName" else "name") } }
+        (0 until a.length()).map { a.getJSONObject(it).let { h -> LocalDate.parse(h.getString("date")) to h.getString(if (code == "UA") "localName" else "name") } }
       }.toMap()
     }
   }
@@ -72,9 +72,9 @@ private fun country(c: Context) = prefs(c).getString("country", "")!!.ifEmpty {
   Pick(listOf("Auto", "Русский", "Українська", "English"), langs.indexOf(prefs(c).getString("lang", "")), 2) {
     prefs(c).edit().putString("lang", langs[it]).apply(); (c as ComponentActivity).recreate()
   }
-  val codes = listOf("", "UA", "US", "GB")
+  val codes = listOf("", "UA", "US")
   var picked by remember { mutableStateOf(prefs(c).getString("country", "")!!) }
-  Pick(listOf("Auto (${country(c)})", "UA", "US", "GB"), codes.indexOf(picked).coerceAtLeast(0), 2) {
+  Pick(listOf("Auto (${country(c)})", "UA", "US"), codes.indexOf(picked).coerceAtLeast(0), 2) {
     picked = codes[it]; prefs(c).edit().putString("country", picked).apply(); resumes++
   }
   Text("${ZoneId.systemDefault().id} · date.nager.at", color = MaterialTheme.colorScheme.onSurfaceVariant)
