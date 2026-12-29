@@ -23,3 +23,5 @@ dependencies {
   ksp("androidx.room:room-compiler:2.6.1")
 }
 tasks.withType<Test>().configureEach { testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL } }
+// Maven Central ограничивает скачивания с серверов сборки (429), берём Android для Robolectric из зеркала Google
+tasks.withType<Test>().configureEach { systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2") }
