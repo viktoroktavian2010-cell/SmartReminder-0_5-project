@@ -1,0 +1,40 @@
+package ua.smartreminder
+
+import android.content.Intent
+import android.media.AudioManager
+import android.provider.Settings
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
+import kotlin.math.roundToInt
+
+@Composable
+fun VolumeControl() {
+  val c = LocalContext.current
+  val audio = c.getSystemService(AudioManager::class.java)
+  val stream = AudioManager.STREAM_NOTIFICATION
+  val max = audio.getStreamMaxVolume(stream).coerceAtLeast(2)
+  // resumes: перечитать значения после возврата в приложение
+  var volume by remember(resumes) { mutableIntStateOf(audio.getStreamVolume(stream)) }
+  val normal = audio.ringerMode == AudioManager.RINGER_MODE_NORMAL
+
+  Text("Громкость уведомлений: $volume из $max")
+  Slider(
+    value = volume.coerceIn(1, max).toFloat(),
+    onValueChange = {
+      try {
+        audio.setStreamVolume(stream, it.roundToInt(), 0)
+      } catch (e: SecurityException) {
+        // Android запретил изменение, например из-за «Не беспокоить»
+      }
+      volume = audio.getStreamVolume(stream)
+    },
+    valueRange = 1f..max.toFloat(),
+    steps = max - 2,
+    enabled = normal && !audio.isVolumeFixed
+  )
+  if (!normal) Text("Телефон в режиме вибрации или без звука")
+  TextButton({ c.startActivity(Intent(Settings.ACTION_SOUND_SETTINGS)) }) {
+    Text("Настройки звука Android")
+  }
+}
