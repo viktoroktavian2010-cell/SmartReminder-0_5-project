@@ -46,6 +46,7 @@ class MainActivity : ComponentActivity() {
     resumes++
     super.onResume()
     createChannels(this)
+    if (WakeAlarm.at(this) in 1..System.currentTimeMillis()) startActivity(Intent(this, RingActivity::class.java))
     val pkg = android.net.Uri.parse("package:$packageName")
     when {
       !getSystemService(NotificationManager::class.java).areNotificationsEnabled() -> {
@@ -136,6 +137,7 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
               Row { Text("Smart", fontSize = 16.sp, softWrap = false); Box(Modifier.size(5.dp).background(Gold, RoundedCornerShape(3.dp))) }
               Text("Reminder", fontSize = 16.sp, softWrap = false)
             }
+            AlarmButton()
             WeatherButton()
             VoiceButton { phrase ->
               val query = parseQuery(phrase, LocalDate.now())

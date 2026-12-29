@@ -46,7 +46,7 @@ fun createChannels(c: Context): String {
   val nm = c.getSystemService(NotificationManager::class.java)
   val sound = prefs(c).getInt("sound", 0); val vib = prefs(c).getBoolean("vib", true)
   val id = "rem_${sound}_$vib"
-  nm.notificationChannels.filter { it.id != id && it.id != "quiet" && it.id != "adaptive" }.forEach { nm.deleteNotificationChannel(it.id) }
+  nm.notificationChannels.filter { it.id != id && it.id != "quiet" && it.id != "adaptive" && it.id != "alarm" }.forEach { nm.deleteNotificationChannel(it.id) }
   val uri = when (sound) {
     0 -> android.net.Uri.parse("android.resource://${c.packageName}/raw/notification_chime")
     1 -> android.net.Uri.parse("android.resource://${c.packageName}/raw/soft_bell")
