@@ -122,3 +122,12 @@
 Пропущено сложных повторов: %s=Complex repeats skipped: %s
 Офлайн-режим · всё сохранено на телефоне=Offline · everything is saved on the phone
 Обновлено: %s=Updated: %s
+Связь=Contact
+Работа=Work
+Финансы=Finance
+Дом=House
+Здоровье=Health
+Семья=Family
+Поездки=Travel
+Учёба=Study
+Поиск задач и #тегов=Search tasks and #tags
