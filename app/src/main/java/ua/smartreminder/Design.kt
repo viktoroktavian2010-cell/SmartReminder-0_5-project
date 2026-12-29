@@ -15,15 +15,17 @@ import androidx.compose.ui.unit.*
 
 val Gold = Color(0xFFFFC524)
 
-val ObsidianColors = darkColorScheme(primary = Gold, onPrimary = Color.Black, background = Color(0xFF090A0D),
+@Composable fun weekendColor() = if (MaterialTheme.colorScheme.background.red < .2f) Gold else Color(0xFF4F3500)
+
+val ObsidianColors = darkColorScheme(error = Color(0xFFFF5A5F), primary = Gold, onPrimary = Color.Black, background = Color(0xFF090A0D),
   surface = Color(0xFF15171D), onSurface = Color(0xFFF2F2F4), onSurfaceVariant = Color(0xFFA9ABB3))
-val PearlColors = lightColorScheme(primary = Color(0xFF4A3400), onPrimary = Color.White, background = Color(0xFFA4A7AB),
-  surface = Color(0xFFC2C4C8), onSurface = Color(0xFF0E0F11), onSurfaceVariant = Color(0xFF26282C))
+val PearlColors = lightColorScheme(primary = Color(0xFF2E2000), error = Color(0xFF7A0014), onPrimary = Color.White, background = Color(0xFF85888E),
+  surface = Color(0xFFA6A9AF), onSurface = Color(0xFF000000), onSurfaceVariant = Color(0xFF111215))
 
 @Composable fun appBackground(): Brush {
   val bg = MaterialTheme.colorScheme.background
   val dark = bg.red < .5f
-  return Brush.linearGradient(listOf(if (dark) Color(0xFF211C10) else Color(0xFFB4B7BB), bg, if (dark) Color(0xFF12141A) else bg))
+  return Brush.linearGradient(listOf(if (dark) Color(0xFF211C10) else Color(0xFF94979D), bg, if (dark) Color(0xFF12141A) else bg))
 }
 
 @Composable fun Modifier.glass(on: Boolean = false, r: Dp = 20.dp): Modifier {

@@ -54,7 +54,10 @@ class MainActivity : ComponentActivity() {
       }
       else -> warning = null
     }
-    lifecycleScope.launch { Reminders.restoreAll(applicationContext) }
+    lifecycleScope.launch {
+      Reminders.restoreAll(applicationContext)
+      if (prefs(applicationContext).getBoolean("sync", false)) syncCalendar(applicationContext)
+    }
   }
   override fun onCreate(s: Bundle?) {
     super.onCreate(s)
@@ -156,7 +159,7 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
             Modifier.weight(1f), textAlign = TextAlign.Center, fontSize = 18.sp)
           TextButton({ month = month.plusMonths(1) }, enabled = month < YearMonth.from(last)) { Text("›", fontSize = 26.sp) }
         }
-        Row { "Пн Вт Ср Чт Пт Сб Вс".split(" ").forEach { Text(it, Modifier.weight(1f), muted, textAlign = TextAlign.Center) } }
+        Row { "Пн Вт Ср Чт Пт Сб Вс".split(" ").forEach { Text(it, Modifier.weight(1f), if (it == "Сб" || it == "Вс") weekendColor() else muted, textAlign = TextAlign.Center) } }
         val cells = List(month.atDay(1).dayOfWeek.value - 1) { null } + (1..month.lengthOfMonth()).map { month.atDay(it) }
         cells.chunked(7).forEach { week ->
           Row {
@@ -166,8 +169,8 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
                 .border(1.dp, if (d == today) Gold else Color.Transparent, RoundedCornerShape(12.dp))
                 .clickable(d != null && d >= today && d <= last) { chosen = d!! }, Alignment.Center) {
                 if (d != null) Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                  Text("${d.dayOfMonth}", color = if (d < today || d > last) muted.copy(alpha = .4f) else MaterialTheme.colorScheme.onSurface)
-                  Text(if (all.any { !it.done && day(it.dueAt) == d }) "•" else " ", color = MaterialTheme.colorScheme.primary, lineHeight = 10.sp)
+                  Text("${d.dayOfMonth}", color = if (d < today || d > last) muted.copy(alpha = .4f) else if (d.dayOfWeek.value >= 6) weekendColor() else MaterialTheme.colorScheme.onSurface)
+                  Text(if (all.any { !it.done && day(it.dueAt) == d }) "•" else " ", color = MaterialTheme.colorScheme.error, lineHeight = 10.sp)
                 }
               }
             }
@@ -198,7 +201,7 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
       if (shown.isEmpty()) item { Text(if (calendar) "На этот день событий нет" else "Здесь пока пусто. Нажмите «Добавить»", color = muted) }
       items(shown, key = { it.id }) { t ->
         var menu by remember { mutableStateOf(false) }
-        Card(Modifier.glass(), colors = CardDefaults.cardColors(Color.Transparent)) {
+        Card(Modifier.glass().border(1.5.dp, MaterialTheme.colorScheme.error, RoundedCornerShape(20.dp)), colors = CardDefaults.cardColors(Color.Transparent)) {
           Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             Checkbox(t.done, { scope.launch { if (t.done) Reminders.restore(c, t.id) else Reminders.done(c, t.id, t.seriesAt) } })
             Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
@@ -320,6 +323,7 @@ fun pickDateTime(c: android.content.Context, from: Long, dark: Boolean, result: 
           Switch(vib, { vib = it; prefs(c).edit().putBoolean("vib", it).apply(); createChannels(c) })
         }
         VolumeControl()
+        CalendarSyncButton()
         OutlinedButton({ testNotification(c) }, Modifier.fillMaxWidth()) { Text("Проверить сигнал") }
         Text("Разрешения")
         status("Точное время", exact, if (Build.VERSION.SDK_INT >= 31) Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkg)
