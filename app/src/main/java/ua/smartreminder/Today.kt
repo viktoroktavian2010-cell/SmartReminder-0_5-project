@@ -14,7 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-class Query(val from: LocalDate, val days: Int, val plans: Boolean, val weather: Boolean)
+class VoiceQuery(val from: LocalDate, val days: Int, val plans: Boolean, val weather: Boolean)
 class Sky(val min: Int, val max: Int, val rain: Int, val code: Int)
 class Weather(val now: Int, val precipitation: Double, val code: Int, val days: Map<LocalDate, Sky>)
 
@@ -26,7 +26,7 @@ private val fillers = ("какие какая какой каков покажи
   "ближайшие следующие следующей следующую эту этой").split(" ")
 
 /** null, если фраза не запрос: хоть одно постороннее слово означает новую задачу. */
-fun parseQuery(phrase: String, today: LocalDate): Query? {
+fun parseQuery(phrase: String, today: LocalDate): VoiceQuery? {
   val w = phrase.lowercase().replace(Regex("[^\\p{L}\\p{N} ]"), " ").trim().split(Regex("\\s+"))
   var count: Int? = null
   w.forEachIndexed { i, s ->
@@ -48,7 +48,7 @@ fun parseQuery(phrase: String, today: LocalDate): Query? {
     "завтра" in w -> today.plusDays(1) to 1
     else -> today to 1
   }
-  return Query(from, days, plans, weather)
+  return VoiceQuery(from, days, plans, weather)
 }
 
 private fun plural(n: Int, one: String, few: String, many: String) =
@@ -67,7 +67,7 @@ private fun dayName(d: LocalDate, today: LocalDate) = when (d) {
 private fun forecast(s: Sky) = "от ${s.min} до ${s.max} градусов, ${skyName(s.code)}, вероятность осадков ${s.rain}%"
 
 /** Один устный ответ: дела по дням (важные раньше), рядом погода этого дня. */
-fun answer(q: Query, all: List<Task>, weather: Weather?, now: Long, zone: ZoneId = ZoneId.systemDefault()): String {
+fun answer(q: VoiceQuery, all: List<Task>, weather: Weather?, now: Long, zone: ZoneId = ZoneId.systemDefault()): String {
   fun at(t: Long) = Instant.ofEpochMilli(t).atZone(zone)
   val today = at(now).toLocalDate()
   val dates = (0 until q.days).map { q.from.plusDays(it.toLong()) }
