@@ -105,3 +105,9 @@
 «%s» просрочено. Перенести на %s, %s:00?=“%s” is overdue. Move to %s, %s:00?
 Вы часто планируете «%s». Повторять %s?=You often plan “%s”. Repeat %s?
 Одесса=Odesa
+Календарь для записи=Calendar to write to
+Читать события из=Read events from
+Синхронизировать сейчас=Sync now
+Подключить календарь=Connect calendar
+Идёт обмен…=Syncing…
+Ещё не синхронизировано=Not synced yet
