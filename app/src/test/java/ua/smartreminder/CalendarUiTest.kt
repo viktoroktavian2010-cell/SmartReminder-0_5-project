@@ -19,6 +19,8 @@ class CalendarUiTest {
   private fun millis(d: LocalDate, hour: Int) = d.atTime(hour, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
   @Test fun monthDayAndAddReactToTouch() {
+    // в тестовой среде нет SIM, поэтому страну задаём явно
+    prefs(androidx.test.core.app.ApplicationProvider.getApplicationContext()).edit().putString("country", "UA").commit()
     rule.setContent { MaterialTheme(ObsidianColors) { Home(0, true) {} } }
     rule.onNodeWithText("Календарь").performClick()
     val day = YearMonth.now().plusMonths(1).atDay(15)
