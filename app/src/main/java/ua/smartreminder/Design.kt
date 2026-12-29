@@ -17,13 +17,13 @@ val Gold = Color(0xFFD4AF37)
 
 val ObsidianColors = darkColorScheme(primary = Gold, onPrimary = Color.Black, background = Color(0xFF090A0D),
   surface = Color(0xFF15171D), onSurface = Color(0xFFF2F2F4), onSurfaceVariant = Color(0xFFA9ABB3))
-val PearlColors = lightColorScheme(primary = Color(0xFF8A6A1F), onPrimary = Color.White, background = Color(0xFFEFEBE3),
-  surface = Color(0xFFFFFDF9), onSurface = Color(0xFF1C1B19), onSurfaceVariant = Color(0xFF6E6A62))
+val PearlColors = lightColorScheme(primary = Color(0xFF75591A), onPrimary = Color.White, background = Color(0xFFD6D7D3),
+  surface = Color(0xFFF5F3EF), onSurface = Color(0xFF1B1C1E), onSurfaceVariant = Color(0xFF55585E))
 
 @Composable fun appBackground(): Brush {
   val bg = MaterialTheme.colorScheme.background
   val dark = bg.red < .5f
-  return Brush.linearGradient(listOf(if (dark) Color(0xFF211C10) else Color(0xFFFFF6DC), bg, if (dark) Color(0xFF12141A) else bg))
+  return Brush.linearGradient(listOf(if (dark) Color(0xFF211C10) else Color(0xFFDEDFDA), bg, if (dark) Color(0xFF12141A) else bg))
 }
 
 @Composable fun Modifier.glass(on: Boolean = false, r: Dp = 20.dp): Modifier {
