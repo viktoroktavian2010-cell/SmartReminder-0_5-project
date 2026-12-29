@@ -304,7 +304,7 @@ fun pickDateTime(c: android.content.Context, from: Long, dark: Boolean, result: 
       Text(name, Modifier.weight(1f)); Text(if (ok) "✓" else "Настроить")
     }
   AlertDialog(close,
-    modifier = Modifier.border(1.dp, Gold.copy(alpha = .35f), RoundedCornerShape(28.dp)),
+    modifier = Modifier.border(1.dp, Gold, RoundedCornerShape(28.dp)),
     containerColor = MaterialTheme.colorScheme.surface.copy(alpha = .96f),
     titleContentColor = MaterialTheme.colorScheme.primary,
     title = { Text("Настройки") },

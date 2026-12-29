@@ -13,23 +13,23 @@ import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.*
 
-val Gold = Color(0xFFD4AF37)
+val Gold = Color(0xFFFFC524)
 
 val ObsidianColors = darkColorScheme(primary = Gold, onPrimary = Color.Black, background = Color(0xFF090A0D),
   surface = Color(0xFF15171D), onSurface = Color(0xFFF2F2F4), onSurfaceVariant = Color(0xFFA9ABB3))
-val PearlColors = lightColorScheme(primary = Color(0xFF574008), onPrimary = Color.White, background = Color(0xFFB9BBB9),
-  surface = Color(0xFFD2D3D0), onSurface = Color(0xFF141517), onSurfaceVariant = Color(0xFF35383D))
+val PearlColors = lightColorScheme(primary = Color(0xFF4A3400), onPrimary = Color.White, background = Color(0xFFA4A7AB),
+  surface = Color(0xFFC2C4C8), onSurface = Color(0xFF0E0F11), onSurfaceVariant = Color(0xFF26282C))
 
 @Composable fun appBackground(): Brush {
   val bg = MaterialTheme.colorScheme.background
   val dark = bg.red < .5f
-  return Brush.linearGradient(listOf(if (dark) Color(0xFF211C10) else Color(0xFFC4C6C3), bg, if (dark) Color(0xFF12141A) else bg))
+  return Brush.linearGradient(listOf(if (dark) Color(0xFF211C10) else Color(0xFFB4B7BB), bg, if (dark) Color(0xFF12141A) else bg))
 }
 
 @Composable fun Modifier.glass(on: Boolean = false, r: Dp = 20.dp): Modifier {
   val s = RoundedCornerShape(r)
   return clip(s).background(if (on) Gold.copy(alpha = .20f) else MaterialTheme.colorScheme.surface.copy(alpha = .72f))
-    .border(1.dp, Gold.copy(alpha = if (on) .8f else .2f), s)
+    .border(if (on) 2.dp else 1.5.dp, Gold.copy(alpha = if (on) 1f else .85f), s)
 }
 
 // Линейные значки в поле 24x24
