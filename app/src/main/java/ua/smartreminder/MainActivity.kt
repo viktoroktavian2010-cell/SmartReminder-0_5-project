@@ -206,6 +206,7 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
         }
       }
       if (calendar) free[chosen]?.let { name -> item { Text("★ $name", color = MaterialTheme.colorScheme.primary) } }
+      if (!calendar) item { AssistantCard(all) }
       if (shown.isEmpty()) item { Text(if (calendar) tr("На этот день событий нет") else "Здесь пока пусто. Нажмите «Добавить»", color = muted) }
       items(shown, key = { it.id }) { t ->
         var menu by remember { mutableStateOf(false) }
