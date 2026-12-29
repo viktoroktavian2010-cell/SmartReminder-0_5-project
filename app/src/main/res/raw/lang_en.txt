@@ -113,3 +113,10 @@
 Ещё не синхронизировано=Not synced yet
 Синхронизировано: в календарь %s, из календаря %s, удалено %s=Synced: %s sent, %s received, %s removed
 Пропало много событий, удаление пропущено=Many events disappeared, deletion skipped
+Конфликт: «%s»=Conflict: “%s”
+Приложение: %s=App: %s
+Календарь: %s=Calendar: %s
+Оставить из приложения=Keep app version
+Взять из календаря=Use calendar version
+Конфликтов: %s=Conflicts: %s
+Пропущено сложных повторов: %s=Complex repeats skipped: %s
