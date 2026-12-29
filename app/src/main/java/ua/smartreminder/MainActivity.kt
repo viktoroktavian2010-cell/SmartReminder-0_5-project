@@ -125,7 +125,14 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
               Row { Text("Smart", fontSize = 18.sp); Box(Modifier.size(5.dp).background(Gold, RoundedCornerShape(3.dp))) }
               Text("Reminder", fontSize = 18.sp)
             }
-            VoiceButton { heard = it }
+            VoiceButton { phrase ->
+              val task = parseVoice(phrase)
+              val time = System.currentTimeMillis()
+              if (task.title.isNotBlank() && task.nextAlarm > 0 && task.dueAt > time) {
+                scope.launch { Reminders.add(c, task.copy(nextAlarm = alarmFor(task.dueAt, 0, time))) }
+                Toast.makeText(c, "Напомним ${fmt("d MMMM, HH:mm", task.dueAt)}: ${task.title}", Toast.LENGTH_LONG).show()
+              } else heard = phrase
+            }
             RoundButton(if (dark) SUN else MOON, toggle)
           }
           if (!calendar) Row(Modifier.fillMaxWidth().glass().clickable { calendar = true }.padding(16.dp),
