@@ -11,6 +11,7 @@ class AlarmReceiver : BroadcastReceiver() {
       "done" -> Reminders.done(c, id, i.getLongExtra("series", 0))
       "snooze" -> Reminders.later(c, id)
       "dismiss" -> Reminders.stop(c, id)
+      "adaptive", "a_accept", "a_later", "a_skip" -> Adaptive.handle(c, i.action!!, id)
       else -> Reminders.fire(c, id) { t, n -> show(c, t, n) }
     }
   }
@@ -45,7 +46,7 @@ fun createChannels(c: Context): String {
   val nm = c.getSystemService(NotificationManager::class.java)
   val sound = prefs(c).getInt("sound", 0); val vib = prefs(c).getBoolean("vib", true)
   val id = "rem_${sound}_$vib"
-  nm.notificationChannels.filter { it.id != id && it.id != "quiet" }.forEach { nm.deleteNotificationChannel(it.id) }
+  nm.notificationChannels.filter { it.id != id && it.id != "quiet" && it.id != "adaptive" }.forEach { nm.deleteNotificationChannel(it.id) }
   val uri = when (sound) {
     0 -> android.net.Uri.parse("android.resource://${c.packageName}/raw/notification_chime")
     1 -> android.net.Uri.parse("android.resource://${c.packageName}/raw/soft_bell")

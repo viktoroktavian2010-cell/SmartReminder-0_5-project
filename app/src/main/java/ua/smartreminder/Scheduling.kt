@@ -39,10 +39,11 @@ object Reminders {
     clear(c, id)
     if (soft(c).contains("n$id")) { reset(c, id); put(c, t.copy(nextAlarm = 0)) }
   }
-  suspend fun restoreAll(c: Context) = lock.withLock { Db.dao(c).active().forEach { schedule(c, it) } }
+  suspend fun restoreAll(c: Context) = lock.withLock { Db.dao(c).active().forEach { schedule(c, it) }; Adaptive.plan(c) }
 
   suspend fun done(c: Context, id: Int, series: Long) = change(c, id) { t ->
     if (t.done || t.seriesAt != series) return@change   // повторное нажатие
+    Adaptive.log(c, "done")
     val now = System.currentTimeMillis()
     reset(c, id); clear(c, id)
     if (t.repeat == 0) put(c, t.copy(done = true, doneAt = now, nextAlarm = 0))
@@ -57,12 +58,13 @@ object Reminders {
   }
   /** Переносит только текущее срабатывание: anchor и seriesAt не меняются. */
   suspend fun snooze(c: Context, id: Int, to: Long) = change(c, id) { t ->
-    if (!t.done) { reset(c, id); clear(c, id); put(c, t.copy(dueAt = to, nextAlarm = alarmFor(to, t.lead, System.currentTimeMillis()))) }
+    if (!t.done) { Adaptive.log(c, "snooze"); reset(c, id); clear(c, id); put(c, t.copy(dueAt = to, nextAlarm = alarmFor(to, t.lead, System.currentTimeMillis()))) }
   }
   /** «Через 30 мин» из уведомления: дата события не меняется. */
   suspend fun later(c: Context, id: Int) = change(c, id) { t ->
     if (!t.done) {
       val to = System.currentTimeMillis() + 30 * 60_000
+      Adaptive.log(c, "later")
       reset(c, id); clear(c, id); put(c, t.copy(dueAt = if (t.lead > 0) t.dueAt else to, nextAlarm = to))
     }
   }

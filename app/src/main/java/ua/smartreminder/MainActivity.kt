@@ -66,6 +66,7 @@ class MainActivity : ComponentActivity() {
   override fun onCreate(s: Bundle?) {
     super.onCreate(s)
     applyLanguage(this)
+    Adaptive.log(this, "open")
     if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
     val focus = intent.getIntExtra("id", 0)
     if (focus != 0) lifecycleScope.launch { Reminders.stop(applicationContext, focus) }
@@ -211,6 +212,7 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
       if (calendar) free[chosen]?.let { name -> item { Text("★ $name", color = MaterialTheme.colorScheme.primary) } }
       if (!calendar) item { SearchField(query) { query = it } }
       if (!calendar && query.isBlank()) item { AssistantCard(all) }
+      if (!calendar && query.isBlank()) item { Adaptive.Card() }
       if (shown.isEmpty()) item { Text(if (calendar) tr("На этот день событий нет") else tr("Здесь пока пусто. Нажмите «Добавить»"), color = muted) }
       items(shown, key = { it.id }) { t ->
         var menu by remember { mutableStateOf(false) }
@@ -346,6 +348,7 @@ fun pickDateTime(c: android.content.Context, from: Long, dark: Boolean, result: 
           Text(tr("Вибрация"), Modifier.weight(1f))
           Switch(vib, { vib = it; prefs(c).edit().putBoolean("vib", it).apply(); createChannels(c) })
         }
+        Adaptive.Settings()
         RegionSettings()
         VolumeControl()
         CalendarSyncButton()
