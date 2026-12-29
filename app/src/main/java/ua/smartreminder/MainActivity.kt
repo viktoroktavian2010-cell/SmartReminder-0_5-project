@@ -67,10 +67,7 @@ class MainActivity : ComponentActivity() {
         val bar = SystemBarStyle.auto(0, 0) { dark }
         enableEdgeToEdge(bar, bar)
       }
-      val colors = if (dark) darkColorScheme(primary = Color(0xFFD4AF37), onPrimary = Color.Black,
-        background = Color(0xFF0B0C10), surface = Color(0xFF15171D), onSurfaceVariant = Color(0xFFA9ABB3))
-      else lightColorScheme(primary = Color(0xFF7A5C00), onPrimary = Color.White,
-        background = Color(0xFFF6F7F9), surface = Color.White, onSurfaceVariant = Color(0xFF5C606B))
+      val colors = if (dark) ObsidianColors else PearlColors
       MaterialTheme(colors) { Surface(Modifier.fillMaxSize(), color = colors.background) {
         Column(Modifier.background(appBackground()).safeDrawingPadding()) {
           warning?.let { w -> TextButton({ fix?.let { startActivity(it) } }) { Text(w) } }
@@ -105,6 +102,7 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
   var cat by remember { mutableIntStateOf(-1) }
   var calendar by remember { mutableStateOf(false) }
   var settings by remember { mutableStateOf(false) }
+  var heard by remember { mutableStateOf<String?>(null) }
   var adding by remember { mutableStateOf(false) }
   var eventDay by remember { mutableStateOf<LocalDate?>(null) }
   var month by remember { mutableStateOf(YearMonth.now()) }
@@ -121,11 +119,14 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
       verticalArrangement = Arrangement.spacedBy(12.dp)) {
       item {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(if (calendar) "Календарь" else "Smart Reminder", Modifier.weight(1f), MaterialTheme.colorScheme.primary, fontSize = 22.sp)
-            IconButton(toggle) { Text(if (dark) "☀" else "☾", color = MaterialTheme.colorScheme.primary, fontSize = 20.sp) }
-            RoundButton(BELL) { c.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, c.packageName)) }
-            RoundButton(GEAR) { settings = true }
+          Row(Modifier.fillMaxWidth().glass(r = 28.dp).border(1.5.dp, Brush.linearGradient(listOf(Color(0xFFFFF0B8), Gold, Color(0xFF7A5C14), Gold)), RoundedCornerShape(28.dp)).padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.weight(1f)) {
+              Row { Text("Smart", fontSize = 18.sp); Box(Modifier.size(5.dp).background(Gold, RoundedCornerShape(3.dp))) }
+              Text("Reminder", fontSize = 18.sp)
+            }
+            VoiceButton { heard = it }
+            RoundButton(if (dark) SUN else MOON, toggle)
           }
           if (!calendar) Row(Modifier.fillMaxWidth().glass().clickable { calendar = true }.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically) {
@@ -228,6 +229,10 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
     }
   }
   if (settings) SettingsDialog { settings = false }
+  heard?.let { phrase ->
+    val draft = remember(phrase) { parseVoice(phrase) }
+    AddDialog(null, draft.category, dark, { heard = null }, draft) { scope.launch { Reminders.add(c, it) }; heard = null }
+  }
   if (adding) AddDialog(eventDay, maxOf(cat, 0), dark, { adding = false }) { scope.launch { Reminders.add(c, it) }; adding = false }
 }
 
@@ -243,18 +248,18 @@ fun pickDateTime(c: android.content.Context, from: Long, dark: Boolean, result: 
   }, k[Calendar.YEAR], k[Calendar.MONTH], k[Calendar.DAY_OF_MONTH]).apply { datePicker.minDate = System.currentTimeMillis() - 1000 }.show()
 }
 
-@Composable fun AddDialog(event: LocalDate?, start: Int, dark: Boolean, close: () -> Unit, save: (Task) -> Unit) {
+@Composable fun AddDialog(event: LocalDate?, start: Int, dark: Boolean, close: () -> Unit, draft: Task? = null, save: (Task) -> Unit) {
   val c = LocalContext.current
-  var title by remember { mutableStateOf("") }; var note by remember { mutableStateOf("") }
-  var cat by remember { mutableIntStateOf(start) }; var pr by remember { mutableIntStateOf(0) }
+  var title by remember { mutableStateOf(draft?.title ?: "") }; var note by remember { mutableStateOf("") }
+  var cat by remember { mutableIntStateOf(start) }; var pr by remember { mutableIntStateOf(draft?.priority ?: 0) }
   var rep by remember { mutableIntStateOf(0) }
   var due by remember {
     val soon = System.currentTimeMillis() / 60_000 * 60_000 + 3_600_000
     val morning = event?.atTime(9, 0)?.atZone(ZoneId.systemDefault())?.toInstant()?.toEpochMilli()
-    mutableLongStateOf(if (morning != null && morning > System.currentTimeMillis()) morning else soon)
+    mutableLongStateOf(draft?.dueAt ?: if (morning != null && morning > System.currentTimeMillis()) morning else soon)
   }
   AlertDialog(close,
-    title = { Text(if (event != null) "Новое событие" else "Новая задача") },
+    title = { Text(if (draft != null) "Проверьте черновик" else if (event != null) "Новое событие" else "Новая задача") },
     confirmButton = { TextButton({
       val now = System.currentTimeMillis()
       val lead = if (event != null) 1 else 0
@@ -298,6 +303,8 @@ fun pickDateTime(c: android.content.Context, from: Long, dark: Boolean, result: 
     confirmButton = { TextButton(close) { Text("Готово") } },
     text = {
       Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+        Text("Уведомления", color = MaterialTheme.colorScheme.primary)
+        status("Уведомления Android", notify, app(Settings.ACTION_APP_NOTIFICATION_SETTINGS))
         Text("Звук")
         Pick(sounds, sound, 2) { sound = it; prefs(c).edit().putInt("sound", it).apply(); createChannels(c) }
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -307,7 +314,6 @@ fun pickDateTime(c: android.content.Context, from: Long, dark: Boolean, result: 
         VolumeControl()
         OutlinedButton({ testNotification(c) }, Modifier.fillMaxWidth()) { Text("Проверить сигнал") }
         Text("Разрешения")
-        status("Уведомления", notify, app(Settings.ACTION_APP_NOTIFICATION_SETTINGS))
         status("Точное время", exact, if (Build.VERSION.SDK_INT >= 31) Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkg)
           else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg))
         status("Работа без ограничений батареи", battery, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))

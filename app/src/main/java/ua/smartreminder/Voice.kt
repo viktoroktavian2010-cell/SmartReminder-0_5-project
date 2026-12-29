@@ -1,0 +1,119 @@
+package ua.smartreminder
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Bundle
+import android.speech.*
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.*
+import java.time.*
+
+const val MIC = "M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3M6 11a6 6 0 0 0 12 0M12 17v4"
+
+/** Локальный разбор русской фразы: название, дата, время, категория, приоритет. */
+fun parseVoice(phrase: String, now: ZonedDateTime = ZonedDateTime.now()): Task {
+  var rest = " ${phrase.lowercase()} "
+  fun take(pattern: String): MatchResult? = Regex(pattern).find(rest)?.also { rest = rest.replaceRange(it.range, " ") }
+  var due: ZonedDateTime? = null
+  take(" через (\\d+ |полтора |)(минут[уы]?|час(а|ов)?)(?= )")?.let {
+    val n = it.groupValues[1].trim()
+    val hours = it.groupValues[2].startsWith("час")
+    val minutes = if (n == "полтора") 90L else (n.toLongOrNull() ?: 1L) * if (hours) 60 else 1
+    due = now.plusMinutes(minutes)
+  }
+  val days = when {
+    take(" послезавтра(?= )") != null -> 2L
+    take(" завтра(?= )") != null -> 1L
+    take(" сегодня(?= )") != null -> 0L
+    else -> null
+  }
+  val time = take(" в (\\d{1,2})([:. ](\\d{2}))?( час(а|ов)?)?( утра| дня| вечера| ночи)?(?= )")
+  if (due == null && (time != null || days != null)) {
+    var h = time?.groupValues?.get(1)?.toInt() ?: 9
+    val m = time?.groupValues?.get(3)?.toIntOrNull() ?: 0
+    val part = time?.groupValues?.get(6)?.trim()
+    if ((part == "вечера" || part == "дня") && h < 12) h += 12
+    var d = now.plusDays(days ?: 0).withHour(h.coerceAtMost(23)).withMinute(m.coerceAtMost(59)).withSecond(0).withNano(0)
+    if (days == null && !d.isAfter(now)) d = d.plusDays(1)
+    due = d
+  }
+  val keys = listOf(listOf("позвон", "звонок", "набрать"), listOf("купи", "магазин"), listOf("встреч", "собрани"),
+    listOf("оплат", "заплат", "счет", "счёт"), listOf("дом", "убра", "постира", "полить"))
+  val category = keys.indexOfFirst { list -> list.any { rest.contains(" $it") } }.let { if (it < 0) 5 else it }
+  val priority = if (take(" срочн\\S*(?= )") != null) 2 else if (take(" важн\\S*(?= )") != null) 1 else 0
+  val title = rest.replace(Regex("\\s+"), " ").trim().removePrefix("напомни мне ").removePrefix("напомни ")
+  val at = (due ?: now.plusHours(1)).toInstant().toEpochMilli()
+  return Task(title = title.replaceFirstChar { it.uppercase() }, category = category, dueAt = at, priority = priority, note = "", nag = 0, repeat = 0, lead = 0, nextAlarm = 0)
+}
+
+private fun speechError(code: Int) = when (code) {
+  SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_SERVER -> "Нет сети для распознавания"
+  SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Не расслышал, повторите"
+  SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Нет доступа к микрофону. Разрешите его в настройках приложения"
+  else -> "Ошибка распознавания ($code)"
+}
+
+@Composable fun VoiceButton(result: (String) -> Unit) {
+  val c = LocalContext.current
+  var state by remember { mutableIntStateOf(0) } // 0 ожидание, 1 запись, 2 разбор
+  var error by remember { mutableStateOf<String?>(null) }
+  val recognizer = remember { if (SpeechRecognizer.isRecognitionAvailable(c)) SpeechRecognizer.createSpeechRecognizer(c) else null }
+  DisposableEffect(recognizer) { onDispose { recognizer?.destroy() } }
+  fun listen() {
+    val r = recognizer ?: run { error = "На телефоне нет службы распознавания речи"; return }
+    r.setRecognitionListener(object : RecognitionListener {
+      override fun onReadyForSpeech(p: Bundle?) {}
+      override fun onBeginningOfSpeech() {}
+      override fun onRmsChanged(v: Float) {}
+      override fun onBufferReceived(b: ByteArray?) {}
+      override fun onEndOfSpeech() { state = 2 }
+      override fun onPartialResults(p: Bundle?) {}
+      override fun onEvent(t: Int, p: Bundle?) {}
+      override fun onError(e: Int) { state = 0; error = speechError(e) }
+      override fun onResults(b: Bundle?) {
+        state = 0
+        val text = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+        if (text.isNullOrBlank()) error = "Не расслышал, повторите" else result(text)
+      }
+    })
+    state = 1
+    r.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+      .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+      .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU"))
+  }
+  val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+    if (it) listen() else error = speechError(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS)
+  }
+  val wave by rememberInfiniteTransition(label = "voice").animateFloat(0f, 1f, infiniteRepeatable(tween(450), RepeatMode.Reverse), label = "wave")
+  val live = if (state == 1) wave else 0f
+  Row(Modifier.glass(state != 0, 28.dp).clickable(onClickLabel = "Голосовой ввод") {
+    when {
+      state != 0 -> { recognizer?.cancel(); state = 0 }
+      c.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED -> listen()
+      else -> permission.launch(Manifest.permission.RECORD_AUDIO)
+    }
+  }.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Box(Modifier.scale(1f + .12f * live).size(40.dp).glass(true, 20.dp), Alignment.Center) {
+      if (state == 2) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else LineIcon(MIC)
+    }
+    Row(Modifier.padding(horizontal = 4.dp).height(24.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
+      listOf(8, 14, 20, 12, 7).forEachIndexed { i, h ->
+        Box(Modifier.width(2.dp).height((h * (1f - live * if (i % 2 == 0) .6f else -.2f)).dp).background(Gold))
+      }
+    }
+    Text(listOf("Voice\nГолос", "Слушаю…", "Разбор…")[state], Modifier.padding(end = 8.dp),
+      MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, lineHeight = 13.sp)
+  }
+  error?.let { AlertDialog({ error = null }, confirmButton = { TextButton({ error = null }) { Text("Понятно") } }, text = { Text(it) }) }
+}

@@ -15,6 +15,11 @@ import androidx.compose.ui.unit.*
 
 val Gold = Color(0xFFD4AF37)
 
+val ObsidianColors = darkColorScheme(primary = Gold, onPrimary = Color.Black, background = Color(0xFF090A0D),
+  surface = Color(0xFF15171D), onSurface = Color(0xFFF2F2F4), onSurfaceVariant = Color(0xFFA9ABB3))
+val PearlColors = lightColorScheme(primary = Color(0xFF8A6A1F), onPrimary = Color.White, background = Color(0xFFEFEBE3),
+  surface = Color(0xFFFFFDF9), onSurface = Color(0xFF1C1B19), onSurfaceVariant = Color(0xFF6E6A62))
+
 @Composable fun appBackground(): Brush {
   val bg = MaterialTheme.colorScheme.background
   val dark = bg.red < .5f
@@ -28,7 +33,8 @@ val Gold = Color(0xFFD4AF37)
 }
 
 // Линейные значки в поле 24x24
-const val BELL = "M6 17V11a6 6 0 0 1 12 0v6M4 17h16M10 20h4"
+const val SUN = "M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"
+const val MOON = "M20 14A8 8 0 0 1 10 4a8 8 0 1 0 10 10"
 const val GEAR = "M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"
 const val CAL = "M4 6h16v14H4zM4 10h16M8 3v5M16 3v5"
 const val HOME = "M4 11l8-7 8 7M6 10v10h12V10"
