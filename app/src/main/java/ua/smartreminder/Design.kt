@@ -7,31 +7,37 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.*
 
-val Gold = Color(0xFFFFC524)
+val Gold = Color(0xFFC9A966)
 
 @Composable fun weekendColor() = if (MaterialTheme.colorScheme.background.red < .2f) Gold else Color(0xFF4F3500)
 
-val ObsidianColors = darkColorScheme(error = Color(0xFFFF5A5F), primary = Gold, onPrimary = Color.Black, background = Color(0xFF090A0D),
-  surface = Color(0xFF15171D), onSurface = Color(0xFFF2F2F4), onSurfaceVariant = Color(0xFFA9ABB3))
+val ObsidianColors = darkColorScheme(error = Color(0xFFFF5A5F), primary = Gold, onPrimary = Color.Black, background = Color(0xFF050608),
+  surface = Color(0xFF14161B), onSurface = Color(0xFFF2F2F4), onSurfaceVariant = Color(0xFFA9ABB3))
 val PearlColors = lightColorScheme(primary = Color(0xFF2E2000), error = Color(0xFF7A0014), onPrimary = Color.White, background = Color(0xFF85888E),
   surface = Color(0xFFA6A9AF), onSurface = Color(0xFF000000), onSurfaceVariant = Color(0xFF111215))
 
 @Composable fun appBackground(): Brush {
   val bg = MaterialTheme.colorScheme.background
   val dark = bg.red < .5f
-  return Brush.linearGradient(listOf(if (dark) Color(0xFF211C10) else Color(0xFF94979D), bg, if (dark) Color(0xFF12141A) else bg))
+  return Brush.linearGradient(listOf(if (dark) Color(0xFF15120A) else Color(0xFF94979D), bg, if (dark) Color(0xFF0B0C10) else bg))
 }
 
+// Выпуклая стеклянная поверхность: тень снизу, блик сверху, объёмная кромка
 @Composable fun Modifier.glass(on: Boolean = false, r: Dp = 20.dp): Modifier {
   val s = RoundedCornerShape(r)
-  return clip(s).background(if (on) Gold.copy(alpha = .20f) else MaterialTheme.colorScheme.surface.copy(alpha = .72f))
-    .border(if (on) 2.dp else 1.5.dp, Gold.copy(alpha = if (on) 1f else .85f), s)
+  val base = MaterialTheme.colorScheme.surface
+  return shadow(if (on) 10.dp else 6.dp, s)
+    .background(if (on) Gold.copy(alpha = .22f).compositeOver(base) else base, s)
+    .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = .10f), Color.Transparent, Color.Black.copy(alpha = .18f))), s)
+    .border(if (on) 2.dp else 1.dp, Brush.verticalGradient(listOf(Color(0xFFEBD9A8), Gold, Color(0xFF6E5A2E))), s)
+    .clip(s)
 }
 
 // Линейные значки в поле 24x24

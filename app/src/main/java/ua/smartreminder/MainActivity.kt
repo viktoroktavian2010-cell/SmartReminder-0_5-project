@@ -18,6 +18,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.*
 import java.text.SimpleDateFormat
@@ -122,7 +123,7 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
       verticalArrangement = Arrangement.spacedBy(12.dp)) {
       item {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-          Row(Modifier.fillMaxWidth().glass(r = 28.dp).border(1.5.dp, Brush.linearGradient(listOf(Color(0xFFFFF0B8), Gold, Color(0xFF7A5C14), Gold)), RoundedCornerShape(28.dp)).padding(10.dp),
+          Row(Modifier.fillMaxWidth().glass(r = 28.dp).border(1.5.dp, Brush.linearGradient(listOf(Color(0xFFEBD9A8), Gold, Color(0xFF6E5A2E), Gold)), RoundedCornerShape(28.dp)).padding(10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Column(Modifier.weight(1f)) {
               Row { Text("Smart", fontSize = 16.sp, softWrap = false); Box(Modifier.size(5.dp).background(Gold, RoundedCornerShape(3.dp))) }
@@ -225,7 +226,8 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
       }
     }
     Box(Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 92.dp).size(60.dp)
-      .background(Brush.linearGradient(listOf(Color(0xFFF6E3A1), Gold, Color(0xFF9C7A1C))), RoundedCornerShape(30.dp))
+      .shadow(12.dp, RoundedCornerShape(30.dp))
+      .background(Brush.linearGradient(listOf(Color(0xFFF1E2B8), Gold, Color(0xFF7D6432))), RoundedCornerShape(30.dp))
       .clickable(onClickLabel = "Добавить") { eventDay = if (calendar) chosen else null; adding = true }, Alignment.Center) {
       Text("+", color = Color.Black, fontSize = 32.sp)
     }
