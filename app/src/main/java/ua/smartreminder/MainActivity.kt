@@ -120,11 +120,12 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
       item {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
           Row(Modifier.fillMaxWidth().glass(r = 28.dp).border(1.5.dp, Brush.linearGradient(listOf(Color(0xFFFFF0B8), Gold, Color(0xFF7A5C14), Gold)), RoundedCornerShape(28.dp)).padding(10.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Column(Modifier.weight(1f)) {
-              Row { Text("Smart", fontSize = 18.sp); Box(Modifier.size(5.dp).background(Gold, RoundedCornerShape(3.dp))) }
-              Text("Reminder", fontSize = 18.sp)
+              Row { Text("Smart", fontSize = 16.sp, softWrap = false); Box(Modifier.size(5.dp).background(Gold, RoundedCornerShape(3.dp))) }
+              Text("Reminder", fontSize = 16.sp, softWrap = false)
             }
+            WeatherButton()
             VoiceButton { phrase ->
               val task = parseVoice(phrase)
               val time = System.currentTimeMillis()

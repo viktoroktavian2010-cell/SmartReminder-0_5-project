@@ -1,0 +1,104 @@
+package ua.smartreminder
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.*
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import java.net.URL
+import java.net.URLEncoder
+import java.time.LocalDateTime
+import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+
+data class Hour(val time: LocalDateTime, val temp: Int, val rain: Int, val code: Int)
+data class Forecast(val now: Int, val hours: List<Hour>)
+
+private fun get(url: String): JSONObject {
+  val con = URL(url).openConnection().apply { connectTimeout = 8000; readTimeout = 8000 }
+  return JSONObject(con.getInputStream().bufferedReader().use { it.readText() })
+}
+
+private fun load(lat: String, lon: String): Forecast {
+  val j = get("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m" +
+    "&hourly=temperature_2m,precipitation_probability,weather_code&timezone=auto&forecast_days=2")
+  val current = j.getJSONObject("current")
+  val start = LocalDateTime.parse(current.getString("time")).withMinute(0)
+  val h = j.getJSONObject("hourly")
+  val hours = (0 until h.getJSONArray("time").length()).map {
+    Hour(LocalDateTime.parse(h.getJSONArray("time").getString(it)), h.getJSONArray("temperature_2m").getDouble(it).roundToInt(),
+      h.getJSONArray("precipitation_probability").optInt(it), h.getJSONArray("weather_code").optInt(it))
+  }.filter { !it.time.isBefore(start) }.take(24)
+  return Forecast(current.getDouble("temperature_2m").roundToInt(), hours)
+}
+
+private fun sky(code: Int) = when (code) {
+  0 -> "Ясно"; 1, 2 -> "Переменная облачность"; 3 -> "Пасмурно"; 45, 48 -> "Туман"
+  in 51..67, in 80..82 -> "Дождь"; in 71..77, 85, 86 -> "Снег"; in 95..99 -> "Гроза"; else -> ""
+}
+
+@Composable fun WeatherButton() {
+  val c = LocalContext.current; val scope = rememberCoroutineScope()
+  var city by remember { mutableStateOf(prefs(c).getString("city", "Одесса")!!) }
+  var forecast by remember { mutableStateOf<Forecast?>(null) }
+  var error by remember { mutableStateOf<String?>(null) }
+  var open by remember { mutableStateOf(false) }
+  var query by remember { mutableStateOf("") }
+  var reload by remember { mutableIntStateOf(0) }
+  LaunchedEffect(city, resumes, reload) {
+    try {
+      forecast = withContext(Dispatchers.IO) { load(prefs(c).getString("lat", "46.48")!!, prefs(c).getString("lon", "30.73")!!) }
+      error = null
+    } catch (e: Exception) { error = "Не удалось обновить погоду. Проверьте интернет." }
+  }
+  Box(Modifier.size(42.dp).glass(true, 21.dp).clickable(onClickLabel = "Прогноз погоды") { open = true; reload++ }, Alignment.Center) {
+    Text(forecast?.let { "${it.now}°" } ?: "…", color = MaterialTheme.colorScheme.primary, fontSize = 14.sp)
+  }
+  if (open) Dialog({ open = false }, DialogProperties(usePlatformDefaultWidth = false)) {
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+      Column(Modifier.background(appBackground()).safeDrawingPadding().padding(16.dp), Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Text("$city, по часам", Modifier.weight(1f), MaterialTheme.colorScheme.primary, fontSize = 20.sp)
+          TextButton({ open = false }) { Text("Закрыть") }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          OutlinedTextField(query, { query = it }, Modifier.weight(1f), label = { Text("Другой город") }, singleLine = true)
+          TextButton({ scope.launch {
+            try {
+              val found = withContext(Dispatchers.IO) {
+                get("https://geocoding-api.open-meteo.com/v1/search?count=1&language=ru&name=" + URLEncoder.encode(query.trim(), "UTF-8"))
+              }.optJSONArray("results")?.getJSONObject(0)
+              if (found == null) error = "Город не найден" else {
+                val name = found.getString("name")
+                prefs(c).edit().putString("city", name).putString("lat", found.getString("latitude")).putString("lon", found.getString("longitude")).apply()
+                forecast = null; city = name; query = ""; reload++
+              }
+            } catch (e: Exception) { error = "Нет связи, попробуйте ещё раз" }
+          } }, enabled = query.isNotBlank()) { Text("Найти") }
+        }
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          items(forecast?.hours ?: emptyList()) { h ->
+            Row(Modifier.fillMaxWidth().glass().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+              Text("%02d:00".format(h.time.hour), Modifier.width(62.dp))
+              Column(Modifier.weight(1f)) {
+                Text(sky(h.code))
+                Text("Осадки ${h.rain}%", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+              }
+              Text("${h.temp}°", color = MaterialTheme.colorScheme.primary, fontSize = 20.sp)
+            }
+          }
+        }
+        Text("Данные: Open-Meteo.com", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+      }
+    }
+  }
+}

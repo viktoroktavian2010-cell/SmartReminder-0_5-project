@@ -54,7 +54,7 @@ fun parseVoice(phrase: String, now: ZonedDateTime = ZonedDateTime.now()): Task {
   val priority = if (take(" срочн\\S*(?= )") != null) 2 else if (take(" важн\\S*(?= )") != null) 1 else 0
   val title = rest.replace(Regex("\\s+"), " ").trim().removePrefix("напомни мне ").removePrefix("напомни ")
   val at = (due ?: now.plusHours(1)).toInstant().toEpochMilli()
-  return Task(title = title.replaceFirstChar { it.uppercase() }, category = category, dueAt = at, priority = priority, note = "", nag = 0, repeat = 0, lead = 0, nextAlarm = 0)
+  return Task(title = title.replaceFirstChar { it.uppercase() }, category = category, dueAt = at, priority = priority, note = "", nag = 0, repeat = 0, lead = 0, nextAlarm = if (due == null) 0 else at)
 }
 
 private fun speechError(code: Int) = when (code) {
