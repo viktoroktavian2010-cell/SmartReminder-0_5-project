@@ -4,6 +4,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import java.time.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,7 +29,14 @@ class CalendarUiTest {
     rule.onNodeWithText("›").performClick()
     rule.onNodeWithText(fmt("LLLL yyyy", millis(day.withDayOfMonth(1), 0))).assertExists()
     rule.onNodeWithText("15").performClick()
+    // кнопка «+» стоит под сеткой дат по центру экрана шириной 400 dp
+    val plus = rule.onNodeWithText("+").getUnclippedBoundsInRoot()
+    assertEquals(200f, (plus.left + plus.right).value / 2, 2f)
+    assertTrue(plus.top > rule.onNodeWithText("15").getUnclippedBoundsInRoot().bottom)
+    // дальше время двигаем вручную: с полем ввода в окне тестовая среда не «успокаивается»
+    rule.mainClock.autoAdvance = false
     rule.onNodeWithText("+").performClick()
+    rule.mainClock.advanceTimeBy(1_000)
     rule.onNodeWithText("Новое событие").assertExists()
     rule.onNodeWithText(fmt("d MMMM yyyy, HH:mm", millis(day, 9))).assertExists()
   }

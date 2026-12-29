@@ -185,7 +185,10 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
               Box(Modifier.weight(1f).heightIn(min = 48.dp)
                 .background(if (d == chosen) MaterialTheme.colorScheme.primary.copy(alpha = .22f) else Color.Transparent, RoundedCornerShape(12.dp))
                 .border(1.dp, if (d == today) Gold else if (d in free) MaterialTheme.colorScheme.error else Color.Transparent, RoundedCornerShape(12.dp))
-                .clickable(d != null && d >= today && d <= last) { chosen = d!! }, Alignment.Center) {
+                .clickable(d != null && d <= last) {
+                  if (d!! >= today) chosen = d
+                  else Toast.makeText(c, tr("Это время уже прошло"), Toast.LENGTH_SHORT).show()
+                }, Alignment.Center) {
                 if (d != null) Column(horizontalAlignment = Alignment.CenterHorizontally) {
                   Text("${d.dayOfMonth}", color = if (d < today || d > last) muted.copy(alpha = .4f) else if (d.dayOfWeek.value >= 6) weekendColor() else MaterialTheme.colorScheme.onSurface)
                   Text(if (all.any { !it.done && day(it.dueAt) == d }) "•" else " ", color = MaterialTheme.colorScheme.error, lineHeight = 10.sp)
@@ -215,6 +218,10 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
             }
           }
         }
+      }
+      // в календаре кнопка стоит по центру сразу под сеткой дат
+      if (calendar) item {
+        Box(Modifier.fillMaxWidth().padding(top = 4.dp), Alignment.Center) { AddButton { eventDay = chosen; adding = true } }
       }
       if (calendar) free[chosen]?.let { name -> item { Text("★ $name", color = MaterialTheme.colorScheme.primary) } }
       if (!calendar) item { AssistantCard(all) }
@@ -253,12 +260,7 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
         }
       }
     }
-    Box(Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 92.dp).size(60.dp)
-      .shadow(12.dp, RoundedCornerShape(30.dp))
-      .background(Brush.linearGradient(listOf(Color(0xFFF1E2B8), Gold, Color(0xFF7D6432))), RoundedCornerShape(30.dp))
-      .clickable(onClickLabel = tr("Добавить")) { eventDay = if (calendar) chosen else null; adding = true }, Alignment.Center) {
-      Text("+", color = Color.Black, fontSize = 32.sp)
-    }
+    if (!calendar) AddButton(Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 92.dp)) { eventDay = null; adding = true }
     Row(Modifier.align(Alignment.BottomCenter).padding(12.dp).fillMaxWidth().glass(r = 28.dp)) {
       listOf(Triple(HOME, "Главная", !calendar), Triple(CAL, "Календарь", calendar), Triple(GEAR, tr("Настройки"), false)).forEachIndexed { i, (icon, name, on) ->
         Column(Modifier.weight(1f).clickable { if (i == 2) settings = true else calendar = i == 1 }.padding(8.dp),
@@ -282,6 +284,14 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
     }
   }
 }
+
+@Composable fun AddButton(modifier: Modifier = Modifier, click: () -> Unit) =
+  Box(modifier.size(60.dp)
+    .shadow(12.dp, RoundedCornerShape(30.dp))
+    .background(Brush.linearGradient(listOf(Color(0xFFF1E2B8), Gold, Color(0xFF7D6432))), RoundedCornerShape(30.dp))
+    .clickable(onClickLabel = tr("Добавить"), onClick = click), Alignment.Center) {
+    Text("+", color = Color.Black, fontSize = 32.sp)
+  }
 
 fun pickDateTime(c: android.content.Context, from: Long, dark: Boolean, result: (Long) -> Unit) {
   val style = if (dark) android.R.style.Theme_DeviceDefault_Dialog_Alert else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
