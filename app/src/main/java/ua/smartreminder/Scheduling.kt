@@ -34,6 +34,12 @@ object Reminders {
     lock.withLock { Db.dao(c).get(id)?.let { block(it) }; Unit }
 
   suspend fun add(c: Context, t: Task) = lock.withLock { reset(c, t.id); put(c, t) }
+  /** Ручное изменение. Без смены времени расписание берётся из свежей записи в базе. */
+  suspend fun edit(c: Context, t: Task, moved: Boolean) = change(c, t.id) { old ->
+    if (old.done) return@change
+    if (moved) { reset(c, t.id); clear(c, t.id); put(c, t) }
+    else put(c, old.copy(title = t.title, category = t.category, priority = t.priority, note = t.note))
+  }
   /** Реакция на сигнал: мягкие повторы отменяются, задача остаётся невыполненной. */
   suspend fun stop(c: Context, id: Int) = change(c, id) { t ->
     clear(c, id)

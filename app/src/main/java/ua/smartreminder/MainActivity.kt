@@ -117,6 +117,9 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
   val free = holidays()
   val speak = rememberSpeaker()
   var heard by remember { mutableStateOf<String?>(null) }
+  var adding by remember { mutableStateOf(false) }
+  var eventDay by remember { mutableStateOf<LocalDate?>(null) }
+  var editing by remember { mutableStateOf<Task?>(null) }
   var month by remember { mutableStateOf(YearMonth.now()) }
   var chosen by remember { mutableStateOf(LocalDate.now()) }
   val now = System.currentTimeMillis(); val today = LocalDate.now()
@@ -216,7 +219,7 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
       if (calendar) free[chosen]?.let { name -> item { Text("★ $name", color = MaterialTheme.colorScheme.primary) } }
       if (!calendar) item { AssistantCard(all) }
       if (!calendar) item { Adaptive.Card() }
-      if (shown.isEmpty()) item { Text(if (calendar) tr("На этот день событий нет") else tr("Здесь пока пусто. Нажмите «Добавить»").substringBefore('.'), color = muted) }
+      if (shown.isEmpty()) item { Text(if (calendar) tr("На этот день событий нет") else tr("Здесь пока пусто. Нажмите «Добавить»"), color = muted) }
       items(shown, key = { it.id }) { t ->
         var menu by remember { mutableStateOf(false) }
         Card(Modifier.pointerInput(t.id) {
@@ -240,6 +243,7 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
               TextButton({ menu = true }) { Text("⋮", fontSize = 20.sp) }
               DropdownMenu(menu, { menu = false }) {
                 if (!t.done) {
+                  DropdownMenuItem({ Text(tr("Изменить")) }, { menu = false; editing = t })
                   DropdownMenuItem({ Text(tr("Перенести")) }, { menu = false; pickDateTime(c, t.dueAt, dark) { scope.launch { Reminders.snooze(c, t.id, it) } } })
                 }
                 DropdownMenuItem({ Text(tr("Удалить")) }, { menu = false; scope.launch { Reminders.delete(c, t.id) } })
@@ -248,6 +252,12 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
           }
         }
       }
+    }
+    Box(Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 92.dp).size(60.dp)
+      .shadow(12.dp, RoundedCornerShape(30.dp))
+      .background(Brush.linearGradient(listOf(Color(0xFFF1E2B8), Gold, Color(0xFF7D6432))), RoundedCornerShape(30.dp))
+      .clickable(onClickLabel = tr("Добавить")) { eventDay = if (calendar) chosen else null; adding = true }, Alignment.Center) {
+      Text("+", color = Color.Black, fontSize = 32.sp)
     }
     Row(Modifier.align(Alignment.BottomCenter).padding(12.dp).fillMaxWidth().glass(r = 28.dp)) {
       listOf(Triple(HOME, "Главная", !calendar), Triple(CAL, "Календарь", calendar), Triple(GEAR, tr("Настройки"), false)).forEachIndexed { i, (icon, name, on) ->
@@ -264,6 +274,13 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
     val draft = remember(phrase) { parseVoice(phrase) }
     AddDialog(null, draft.category, dark, { heard = null }, draft) { scope.launch { Reminders.add(c, it) }; heard = null }
   }
+  if (adding) AddDialog(eventDay, maxOf(cat, 0), dark, { adding = false }) { scope.launch { Reminders.add(c, it) }; adding = false }
+  editing?.let { old ->
+    AddDialog(null, old.category, dark, { editing = null }, edit = old) {
+      scope.launch { Reminders.edit(c, it, moved = it.dueAt != old.dueAt || it.repeat != old.repeat) }
+      editing = null
+    }
+  }
 }
 
 fun pickDateTime(c: android.content.Context, from: Long, dark: Boolean, result: (Long) -> Unit) {
@@ -278,24 +295,29 @@ fun pickDateTime(c: android.content.Context, from: Long, dark: Boolean, result: 
   }, k[Calendar.YEAR], k[Calendar.MONTH], k[Calendar.DAY_OF_MONTH]).apply { datePicker.minDate = System.currentTimeMillis() - 1000 }.show()
 }
 
-@Composable fun AddDialog(event: LocalDate?, start: Int, dark: Boolean, close: () -> Unit, draft: Task? = null, save: (Task) -> Unit) {
+@Composable fun AddDialog(event: LocalDate?, start: Int, dark: Boolean, close: () -> Unit, draft: Task? = null, edit: Task? = null, save: (Task) -> Unit) {
   val c = LocalContext.current
-  var title by remember { mutableStateOf(draft?.title ?: "") }; var note by remember { mutableStateOf("") }
-  var cat by remember { mutableIntStateOf(start) }; var pr by remember { mutableIntStateOf(draft?.priority ?: 0) }
-  var rep by remember { mutableIntStateOf(0) }
-  var chosenByUser by remember { mutableStateOf(false) }
+  var title by remember { mutableStateOf(edit?.title ?: draft?.title ?: "") }; var note by remember { mutableStateOf(edit?.note ?: "") }
+  var cat by remember { mutableIntStateOf(start) }; var pr by remember { mutableIntStateOf(edit?.priority ?: draft?.priority ?: 0) }
+  var rep by remember { mutableIntStateOf(edit?.repeat ?: 0) }
+  var chosenByUser by remember { mutableStateOf(edit != null) }
   LaunchedEffect(title) { if (!chosenByUser) autoCategory(title)?.let { cat = it } }
   var due by remember {
     val soon = System.currentTimeMillis() / 60_000 * 60_000 + 3_600_000
     val morning = event?.atTime(9, 0)?.atZone(ZoneId.systemDefault())?.toInstant()?.toEpochMilli()
-    mutableLongStateOf(draft?.dueAt ?: if (morning != null && morning > System.currentTimeMillis()) morning else soon)
+    mutableLongStateOf(edit?.dueAt ?: draft?.dueAt ?: if (morning != null && morning > System.currentTimeMillis()) morning else soon)
   }
   AlertDialog(close,
-    title = { Text(tr(if (draft != null) tr("Проверьте черновик") else if (event != null) tr("Новое событие") else tr("Новая задача"))) },
+    title = { Text(tr(if (edit != null) "Изменить" else if (draft != null) tr("Проверьте черновик") else if (event != null) tr("Новое событие") else tr("Новая задача"))) },
     confirmButton = { TextButton({
       val now = System.currentTimeMillis()
       val lead = if (event != null) 1 else 0
-      if (due <= now) Toast.makeText(c, tr("Это время уже прошло"), Toast.LENGTH_SHORT).show()
+      // только текст: время и расписание остаются прежними, даже если срок уже прошёл
+      if (edit != null && due == edit.dueAt && rep == edit.repeat)
+        save(edit.copy(title = title.trim(), category = cat, priority = pr, note = note))
+      else if (due <= now) Toast.makeText(c, tr("Это время уже прошло"), Toast.LENGTH_SHORT).show()
+      else if (edit != null) save(edit.copy(title = title.trim(), category = cat, priority = pr, note = note, repeat = rep,
+        dueAt = due, anchor = due, seriesAt = due, nextAlarm = alarmFor(due, edit.lead, now)))
       else save(Task(title = title.trim(), category = cat, dueAt = due, priority = pr, note = note, nag = 0,
         repeat = if (event != null) 0 else rep, lead = lead, nextAlarm = alarmFor(due, lead, now)))
     }, enabled = title.isNotBlank()) { Text(tr("Сохранить")) } },
@@ -306,7 +328,7 @@ fun pickDateTime(c: android.content.Context, from: Long, dark: Boolean, result: 
         OutlinedButton({ pickDateTime(c, due, dark) { due = it } }, Modifier.fillMaxWidth()) { Text(fmt("d MMMM yyyy, HH:mm", due)) }
         if (event != null) Text(tr("Напомним один раз: за день до даты. Если до неё меньше суток, то в назначенное время."), fontSize = 13.sp)
         Pick(categories, cat, 2) { cat = it; chosenByUser = true }
-        if (event == null) { Text(tr("Повтор")); Pick(listOf("Нет", "День", "Неделя", "Месяц"), rep, 2) { rep = it } }
+        if (event == null && (edit == null || edit.lead == 0)) { Text(tr("Повтор")); Pick(listOf("Нет", "День", "Неделя", "Месяц"), rep, 2) { rep = it } }
         Pick(listOf("Обычный", "Важный", "Срочный"), pr, 3) { pr = it }
         OutlinedTextField(note, { note = it }, label = { Text(tr("Заметка")) })
       }
