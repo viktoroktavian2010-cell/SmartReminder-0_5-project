@@ -113,6 +113,7 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
   var calendar by remember { mutableStateOf(false) }
   var settings by remember { mutableStateOf(false) }
   val free = holidays()
+  var query by remember { mutableStateOf("") }
   var heard by remember { mutableStateOf<String?>(null) }
   var adding by remember { mutableStateOf(false) }
   var eventDay by remember { mutableStateOf<LocalDate?>(null) }
@@ -120,7 +121,8 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
   var chosen by remember { mutableStateOf(LocalDate.now()) }
   val now = System.currentTimeMillis(); val today = LocalDate.now()
   val muted = MaterialTheme.colorScheme.onSurfaceVariant
-  val shown = if (calendar) all.filter { day(it.dueAt) == chosen }
+  val shown = if (!calendar && query.isNotBlank()) all.filter { matches(it, query) }.sortedBy { it.done }
+    else if (calendar) all.filter { day(it.dueAt) == chosen }
     else all.filter { cat < 0 || it.category == cat }.filter {
       when (tab) { 0 -> day(it.dueAt) == today; 1 -> !it.done; 2 -> !it.done && it.dueAt < now; else -> it.done }
     }.sortedByDescending { it.id == focus }
@@ -207,7 +209,8 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
         }
       }
       if (calendar) free[chosen]?.let { name -> item { Text("★ $name", color = MaterialTheme.colorScheme.primary) } }
-      if (!calendar) item { AssistantCard(all) }
+      if (!calendar) item { SearchField(query) { query = it } }
+      if (!calendar && query.isBlank()) item { AssistantCard(all) }
       if (shown.isEmpty()) item { Text(if (calendar) tr("На этот день событий нет") else tr("Здесь пока пусто. Нажмите «Добавить»"), color = muted) }
       items(shown, key = { it.id }) { t ->
         var menu by remember { mutableStateOf(false) }
@@ -227,6 +230,7 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
               Text("${fmt("d MMM, HH:mm", t.dueAt)}, ${tr(categories[t.category])}" + if (t.lead > 0) tr(". Напомним за день") else "",
                 color = if (!t.done && t.dueAt < now) MaterialTheme.colorScheme.error else muted, fontSize = 13.sp)
               if (t.note.isNotBlank()) Text(t.note, color = muted, fontSize = 13.sp)
+              TagLabels(t) { calendar = false; query = it }
             }
             Box {
               TextButton({ menu = true }) { Text("⋮", fontSize = 20.sp) }
@@ -282,6 +286,8 @@ fun pickDateTime(c: android.content.Context, from: Long, dark: Boolean, result: 
   var title by remember { mutableStateOf(draft?.title ?: "") }; var note by remember { mutableStateOf("") }
   var cat by remember { mutableIntStateOf(start) }; var pr by remember { mutableIntStateOf(draft?.priority ?: 0) }
   var rep by remember { mutableIntStateOf(0) }
+  var chosenByUser by remember { mutableStateOf(false) }
+  LaunchedEffect(title) { if (!chosenByUser) autoCategory(title)?.let { cat = it } }
   var due by remember {
     val soon = System.currentTimeMillis() / 60_000 * 60_000 + 3_600_000
     val morning = event?.atTime(9, 0)?.atZone(ZoneId.systemDefault())?.toInstant()?.toEpochMilli()
@@ -302,7 +308,7 @@ fun pickDateTime(c: android.content.Context, from: Long, dark: Boolean, result: 
         OutlinedTextField(title, { title = it }, label = { Text(tr("Название")) })
         OutlinedButton({ pickDateTime(c, due, dark) { due = it } }, Modifier.fillMaxWidth()) { Text(fmt("d MMMM yyyy, HH:mm", due)) }
         if (event != null) Text(tr("Напомним один раз: за день до даты. Если до неё меньше суток, то в назначенное время."), fontSize = 13.sp)
-        Pick(categories, cat, 2) { cat = it }
+        Pick(categories, cat, 2) { cat = it; chosenByUser = true }
         if (event == null) { Text(tr("Повтор")); Pick(listOf("Нет", "День", "Неделя", "Месяц"), rep, 2) { rep = it } }
         Pick(listOf("Обычный", "Важный", "Срочный"), pr, 3) { pr = it }
         OutlinedTextField(note, { note = it }, label = { Text(tr("Заметка")) })
