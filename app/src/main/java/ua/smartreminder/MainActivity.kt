@@ -138,8 +138,9 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
             }
             WeatherButton()
             VoiceButton { phrase ->
-              if (isTodayQuery(phrase)) {
-                scope.launch { speak(todaySummary(Db.dao(c).active(), System.currentTimeMillis())) }
+              val query = parseQuery(phrase, LocalDate.now())
+              if (query != null) {
+                scope.launch { speak(answer(query, Db.dao(c).active(), loadWeather(c), System.currentTimeMillis())) }
                 return@VoiceButton
               }
               val task = parseVoice(phrase)
