@@ -27,11 +27,13 @@ private fun get(url: String): JSONObject {
   return JSONObject(con.getInputStream().bufferedReader().use { it.readText() })
 }
 
-private fun load(lat: String, lon: String): Forecast {
-  val j = get("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m" +
+private fun fetch(lat: String, lon: String): JSONObject = get("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m" +
     "&hourly=temperature_2m,precipitation_probability,weather_code&timezone=auto&forecast_days=2")
+
+private fun parse(j: JSONObject, saved: Boolean): Forecast {
   val current = j.getJSONObject("current")
-  val start = LocalDateTime.parse(current.getString("time")).withMinute(0)
+  // из кэша показываем часы начиная с текущего, а не с момента загрузки
+  val start = (if (saved) LocalDateTime.now() else LocalDateTime.parse(current.getString("time"))).withMinute(0).withSecond(0).withNano(0)
   val h = j.getJSONObject("hourly")
   val hours = (0 until h.getJSONArray("time").length()).map {
     Hour(LocalDateTime.parse(h.getJSONArray("time").getString(it)), h.getJSONArray("temperature_2m").getDouble(it).roundToInt(),
@@ -53,11 +55,29 @@ private fun sky(code: Int) = when (code) {
   var open by remember { mutableStateOf(false) }
   var query by remember { mutableStateOf("") }
   var reload by remember { mutableIntStateOf(0) }
+  var updated by remember { mutableStateOf<String?>(null) }
   LaunchedEffect(city, resumes, reload) {
-    try {
-      forecast = withContext(Dispatchers.IO) { load(prefs(c).getString("lat", "46.48")!!, prefs(c).getString("lon", "30.73")!!) }
-      error = null
-    } catch (e: Exception) { error = tr("Не удалось обновить погоду. Проверьте интернет.") }
+    val lat = prefs(c).getString("lat", "46.48")!!; val lon = prefs(c).getString("lon", "30.73")!!
+    val key = "weather_${lat}_$lon"
+    fun showSaved() {
+      val json = prefs(c).getString(key, null) ?: return
+      forecast = parse(JSONObject(json), true)
+      updated = prefs(c).getString(key + "_time", null)
+    }
+    showSaved()
+    // повторы с удвоением паузы: 0, 5, 10, 20, 40 секунд
+    for (pause in listOf(0L, 5L, 10L, 20L, 40L)) {
+      kotlinx.coroutines.delay(pause * 1000)
+      try {
+        val j = withContext(Dispatchers.IO) { fetch(lat, lon) }
+        forecast = parse(j, false)
+        updated = java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
+        prefs(c).edit().putString(key, j.toString()).putString(key + "_time", updated).apply()
+        error = null
+        break
+      } catch (e: kotlinx.coroutines.CancellationException) { throw e
+      } catch (e: Exception) { error = tr("Не удалось обновить погоду. Проверьте интернет.") }
+    }
   }
   Box(Modifier.size(42.dp).glass(true, 21.dp).clickable(onClickLabel = tr("Прогноз погоды")) { open = true; reload++ }, Alignment.Center) {
     Text(forecast?.let { "${it.now}°" } ?: "…", color = MaterialTheme.colorScheme.primary, fontSize = 14.sp)
@@ -84,6 +104,7 @@ private fun sky(code: Int) = when (code) {
             } catch (e: Exception) { error = tr("Нет связи, попробуйте ещё раз") }
           } }, enabled = query.isNotBlank()) { Text(tr("Найти")) }
         }
+        updated?.let { Text(tr("Обновлено: %s", it), fontSize = 12.sp) }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
           items(forecast?.hours ?: emptyList()) { h ->

@@ -80,6 +80,7 @@ class MainActivity : ComponentActivity() {
       MaterialTheme(colors) { Surface(Modifier.fillMaxSize(), color = colors.background) {
         Column(Modifier.background(appBackground()).safeDrawingPadding()) {
           warning?.let { w -> TextButton({ fix?.let { startActivity(it) } }) { Text(w) } }
+          NetStatus()
           Home(focus, dark) { dark = !dark; prefs.edit().putBoolean("dark", dark).apply() }
         }
       } }
