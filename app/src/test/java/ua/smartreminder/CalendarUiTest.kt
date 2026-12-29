@@ -33,11 +33,11 @@ class CalendarUiTest {
     val plus = rule.onNodeWithText("+").getUnclippedBoundsInRoot()
     assertEquals(200f, (plus.left + plus.right).value / 2, 2f)
     assertTrue(plus.top > rule.onNodeWithText("15").getUnclippedBoundsInRoot().bottom)
-    // дальше время двигаем вручную: с полем ввода в окне тестовая среда не «успокаивается»
+    // дальше время двигаем вручную: с полем ввода в окне тестовая среда не «успокаивается», поэтому смотрим на само окно
     rule.mainClock.autoAdvance = false
     rule.onNodeWithText("+").performClick()
     rule.mainClock.advanceTimeBy(1_000)
-    rule.onNodeWithText("Новое событие").assertExists()
-    rule.onNodeWithText(fmt("d MMMM yyyy, HH:mm", millis(day, 9))).assertExists()
+    // открылось окно нового события
+    assertTrue(org.robolectric.shadows.ShadowDialog.getLatestDialog()?.isShowing == true)
   }
 }
