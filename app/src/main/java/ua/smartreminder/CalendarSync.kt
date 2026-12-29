@@ -48,6 +48,22 @@ private var status by mutableStateOf("")
 
 private fun values(t: Task) = ContentValues().apply {
   put(Events.TITLE, t.title); put(Events.DTSTART, t.dueAt); put(Events.DTEND, t.dueAt + 1_800_000)
+  put(Events.DESCRIPTION, t.note.lines().filterNot { it.startsWith(PLACE) }.joinToString("\n"))
+  put(Events.EVENT_LOCATION, t.note.lines().firstOrNull { it.startsWith(PLACE) }?.removePrefix(PLACE) ?: "")
+}
+
+/** Место хранится в заметке отдельной строкой. */
+private const val PLACE = "📍 "
+private fun note(description: String?, place: String?) =
+  listOfNotNull(description?.takeIf { it.isNotBlank() }, place?.takeIf { it.isNotBlank() }?.let { PLACE + it }).joinToString("\n")
+
+private class Ev(val start: Long, val title: String, val note: String, val calendar: Long, val deleted: Boolean)
+
+private fun event(c: Context, id: Long): Ev? {
+  val cursor = c.contentResolver.query(ContentUris.withAppendedId(Events.CONTENT_URI, id),
+    arrayOf(Events.DTSTART, Events.TITLE, Events.DESCRIPTION, Events.EVENT_LOCATION, Events.CALENDAR_ID, Events.DELETED), null, null, null)
+    ?: error("calendar unavailable") // сбой чтения не считается удалением
+  return cursor.use { if (it.moveToFirst()) Ev(it.getLong(0), it.getString(1) ?: "", note(it.getString(2), it.getString(3)), it.getLong(4), it.getInt(5) != 0) else null }
 }
 
 /** Двусторонний обмен: новое и изменённое. Удаления намеренно не переносятся. */
@@ -67,43 +83,67 @@ private suspend fun exchange(c: Context): String = withContext(Dispatchers.IO) {
       val cal = writeId(c) ?: return@withLock tr("Не найден календарь для записи")
       val map = c.getSharedPreferences("sync", Context.MODE_PRIVATE)
       val now = System.currentTimeMillis()
-      var sent = 0; var got = 0
-      for (t in Db.dao(c).active().filter { it.repeat == 0 }) {
-        val saved = map.getString("t${t.id}", null)?.split("|", limit = 3)
-        if (saved == null) {
-          if (t.dueAt <= now) continue
-          val v = values(t).apply { put(Events.CALENDAR_ID, cal); put(Events.EVENT_TIMEZONE, TimeZone.getDefault().id) }
-          val id = c.contentResolver.insert(Events.CONTENT_URI, v)?.lastPathSegment ?: continue
-          map.edit().putString("t${t.id}", "$id|${t.dueAt}|${t.title}").apply(); sent++
-        } else {
-          val uri = ContentUris.withAppendedId(Events.CONTENT_URI, saved[0].toLong())
-          val ev = c.contentResolver.query(uri, arrayOf(Events.DTSTART, Events.TITLE), "${Events.DELETED} = 0", null, null)
-            ?.use { if (it.moveToFirst()) it.getLong(0) to (it.getString(1) ?: "") else null } ?: continue
-          var start = t.dueAt; var title = t.title
-          if (ev.first != saved[1].toLong() || ev.second != saved[2]) {
-            start = ev.first; title = ev.second
-            val alarm = if (start > now) alarmFor(start, t.lead, now) else 0L
-            Reminders.add(c, t.copy(title = title, dueAt = start, anchor = start, seriesAt = start, nextAlarm = alarm)); got++
-          } else if (t.dueAt != saved[1].toLong() || t.title != saved[2]) {
-            c.contentResolver.update(uri, values(t), null, null); sent++
-          }
-          map.edit().putString("t${t.id}", "${saved[0]}|$start|$title").apply()
+      var sent = 0; var got = 0; var removed = 0
+      fun forget(id: Int) = map.edit().remove("t$id").remove("n$id").remove("c$id").apply()
+      fun remember(id: Int, event: Long, start: Long, title: String, text: String, calendar: Long) =
+        map.edit().putString("t$id", "$event|$start|$title").putString("n$id", text).putLong("c$id", calendar).apply()
+      val existing = calendars(c).map { it.id }.toSet()
+      val vanished = mutableListOf<Int>()
+
+      // связанные пары: изменения и удаления
+      for (key in map.all.keys.filter { it.startsWith("t") }) {
+        val taskId = key.drop(1).toInt()
+        val saved = map.getString(key, null)?.split("|", limit = 3) ?: continue
+        val eventId = saved[0].toLong()
+        val uri = ContentUris.withAppendedId(Events.CONTENT_URI, eventId)
+        val t = Db.dao(c).get(taskId)
+        val ev = event(c, eventId)
+        if (t == null) { // удалено в приложении: прошедшие события не трогаем
+          if (ev != null && !ev.deleted && ev.start > now) { c.contentResolver.delete(uri, null, null); removed++ }
+          forget(taskId); continue
         }
+        if (t.done || t.repeat != 0) continue
+        if (ev == null || ev.deleted) { // удалено в календаре, а сам календарь на месте
+          if (map.getLong("c$taskId", -1) in existing) vanished += taskId
+          continue
+        }
+        val base = map.getString("n$taskId", null) ?: if (ev.note.isBlank()) "" else t.note
+        var start = t.dueAt; var title = t.title; var text = t.note
+        if (ev.start != saved[1].toLong() || ev.title != saved[2] || ev.note != base) {
+          start = ev.start; title = ev.title; text = ev.note
+          val alarm = if (start == t.dueAt) t.nextAlarm else if (start > now) alarmFor(start, t.lead, now) else 0L
+          Reminders.add(c, t.copy(title = title, note = text, dueAt = start, anchor = start, seriesAt = start, nextAlarm = alarm)); got++
+        } else if (t.dueAt != saved[1].toLong() || t.title != saved[2] || t.note != base) {
+          c.contentResolver.update(uri, values(t), null, null); sent++
+        }
+        remember(taskId, eventId, start, title, text, ev.calendar)
       }
-      val known = map.all.values.map { it.toString().substringBefore("|") }.toSet()
-      c.contentResolver.query(Events.CONTENT_URI, arrayOf(Events._ID, Events.DTSTART, Events.TITLE),
+      // защита: если пропало сразу много, это похоже на сбой аккаунта
+      val suspicious = vanished.size > 3
+      if (!suspicious) vanished.forEach { Reminders.delete(c, it); forget(it); removed++ }
+
+      // новые задачи из приложения
+      for (t in Db.dao(c).active()) {
+        if (t.repeat != 0 || t.dueAt <= now || map.contains("t${t.id}")) continue
+        val v = values(t).apply { put(Events.CALENDAR_ID, cal); put(Events.EVENT_TIMEZONE, TimeZone.getDefault().id) }
+        val id = c.contentResolver.insert(Events.CONTENT_URI, v)?.lastPathSegment?.toLong() ?: continue
+        remember(t.id, id, t.dueAt, t.title, t.note, cal); sent++
+      }
+      val known = map.all.filterKeys { it.startsWith("t") }.values.map { it.toString().substringBefore("|") }.toSet()
+      c.contentResolver.query(Events.CONTENT_URI, arrayOf(Events._ID, Events.DTSTART, Events.TITLE, Events.DESCRIPTION, Events.EVENT_LOCATION, Events.CALENDAR_ID),
         "${Events.CALENDAR_ID} IN (${readIds(c, cal).mapNotNull { it.toLongOrNull() }.joinToString().ifEmpty { "-1" }}) AND ${Events.DELETED} = 0 AND ${Events.ALL_DAY} = 0 AND ${Events.RRULE} IS NULL AND ${Events.DTSTART} BETWEEN $now AND ${now + 60L * 86_400_000}",
         null, null)?.use {
         while (it.moveToNext()) {
           val id = it.getString(0); if (id in known) continue
           val start = it.getLong(1)
-          val task = Task(title = it.getString(2) ?: tr("Событие"), category = 5, dueAt = start, nag = 0, nextAlarm = alarmFor(start, 0, now))
+          val task = Task(title = it.getString(2) ?: tr("Событие"), category = 5, dueAt = start, note = note(it.getString(3), it.getString(4)), nag = 0, nextAlarm = alarmFor(start, 0, now))
           val row = Db.dao(c).save(task).toInt()
           Reminders.add(c, task.copy(id = row))
-          map.edit().putString("t$row", "$id|$start|${task.title}").apply(); got++
+          remember(row, id.toLong(), start, task.title, task.note, it.getLong(5)); got++
         }
       }
-      tr("Синхронизировано: в календарь %s, из календаря %s", sent, got)
+      tr("Синхронизировано: в календарь %s, из календаря %s, удалено %s", sent, got, removed) +
+        if (suspicious) ". " + tr("Пропало много событий, удаление пропущено") else ""
     } catch (e: Exception) { tr("Ошибка синхронизации: %s", e.message) }
   }
 }
