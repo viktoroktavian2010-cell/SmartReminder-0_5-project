@@ -18,6 +18,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.*
@@ -64,6 +66,7 @@ class MainActivity : ComponentActivity() {
     super.onCreate(s)
     if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
     val focus = intent.getIntExtra("id", 0)
+    if (focus != 0) lifecycleScope.launch { Reminders.stop(applicationContext, focus) }
     val prefs = getSharedPreferences("ui", MODE_PRIVATE)
     setContent {
       var dark by remember { mutableStateOf(prefs.getBoolean("dark", true)) }
@@ -202,7 +205,14 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
       if (shown.isEmpty()) item { Text(if (calendar) "На этот день событий нет" else "Здесь пока пусто. Нажмите «Добавить»", color = muted) }
       items(shown, key = { it.id }) { t ->
         var menu by remember { mutableStateOf(false) }
-        Card(Modifier.glass().border(1.5.dp, MaterialTheme.colorScheme.error, RoundedCornerShape(20.dp)), colors = CardDefaults.cardColors(Color.Transparent)) {
+        Card(Modifier.pointerInput(t.id) {
+          var x = 0f
+          detectHorizontalDragGestures(onDragStart = { x = 0f }, onDragEnd = {
+            if (kotlin.math.abs(x) > 80.dp.toPx()) scope.launch {
+              Reminders.stop(c, t.id); Toast.makeText(c, "Повторы отключены", Toast.LENGTH_SHORT).show()
+            }
+          }) { _, d -> x += d }
+        }.glass().border(1.5.dp, MaterialTheme.colorScheme.error, RoundedCornerShape(20.dp)), colors = CardDefaults.cardColors(Color.Transparent)) {
           Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             Checkbox(t.done, { scope.launch { if (t.done) Reminders.restore(c, t.id) else Reminders.done(c, t.id, t.seriesAt) } })
             Column(Modifier.weight(1f).padding(vertical = 8.dp)) {

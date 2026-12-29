@@ -21,3 +21,7 @@ fun alarmFor(due: Long, lead: Int, now: Long, zone: ZoneId = ZoneId.systemDefaul
   val early = Instant.ofEpochMilli(due).atZone(zone).minusDays(lead.toLong()).toInstant().toEpochMilli()
   return if (early > now) early else due
 }
+
+/** Паузы перед тихими повторами, в минутах. После последнего уведомления прекращаются. */
+val softDelays = listOf(5, 30, 60)
+fun softNext(now: Long, shown: Int) = nextNag(now, softDelays.getOrElse(shown) { 0 })

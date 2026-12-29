@@ -10,12 +10,18 @@ class AlarmReceiver : BroadcastReceiver() {
     when (i.action) {
       "done" -> Reminders.done(c, id, i.getLongExtra("series", 0))
       "snooze" -> Reminders.later(c, id)
-      else -> Reminders.fire(c, id) { show(c, it) }
+      "dismiss" -> Reminders.stop(c, id)
+      else -> Reminders.fire(c, id) { t, n -> show(c, t, n) }
     }
   }
-  private fun show(c: Context, t: Task) {
+  private fun show(c: Context, t: Task, attempt: Int) {
     val nm = c.getSystemService(NotificationManager::class.java)
-    val channel = createChannels(c)
+    val sound = createChannels(c)
+    // повторы идут в тихий канал: без звука и вибрации
+    val channel = if (attempt == 0) sound else "quiet".also {
+      nm.createNotificationChannel(NotificationChannel(it, "Тихие повторы", NotificationManager.IMPORTANCE_LOW))
+      nm.cancel(t.id)
+    }
     val open = PendingIntent.getActivity(c, t.id,
       Intent(c, MainActivity::class.java).putExtra("id", t.id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -24,7 +30,7 @@ class AlarmReceiver : BroadcastReceiver() {
     nm.notify(t.id, Notification.Builder(c, channel)
       .setSmallIcon(R.drawable.ic_bell)
       .setContentTitle(t.title).setContentText("$time · ${categories[t.category]}")
-      .setContentIntent(open).setCategory(Notification.CATEGORY_REMINDER).setAutoCancel(true)
+      .setContentIntent(open).setDeleteIntent(pending(c, t, "dismiss")).setCategory(Notification.CATEGORY_REMINDER).setAutoCancel(true)
       .addAction(action("Выполнено", "done")).addAction(action("Через 30 мин", "snooze"))
       .build())
   }
@@ -38,7 +44,7 @@ fun createChannels(c: Context): String {
   val nm = c.getSystemService(NotificationManager::class.java)
   val sound = prefs(c).getInt("sound", 0); val vib = prefs(c).getBoolean("vib", true)
   val id = "rem_${sound}_$vib"
-  nm.notificationChannels.filter { it.id != id }.forEach { nm.deleteNotificationChannel(it.id) }
+  nm.notificationChannels.filter { it.id != id && it.id != "quiet" }.forEach { nm.deleteNotificationChannel(it.id) }
   val uri = when (sound) {
     0 -> android.net.Uri.parse("android.resource://${c.packageName}/raw/notification_chime")
     1 -> android.net.Uri.parse("android.resource://${c.packageName}/raw/soft_bell")
