@@ -3,11 +3,15 @@ package ua.smartreminder
 import android.content.Intent
 import android.media.AudioManager
 import android.provider.Settings
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VolumeControl() {
   val c = LocalContext.current
@@ -20,6 +24,7 @@ fun VolumeControl() {
 
   Text("Громкость уведомлений: $volume из $max")
   Slider(
+    thumb = { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.size(22.dp).background(Gold, androidx.compose.foundation.shape.CircleShape)) },
     value = volume.coerceIn(1, max).toFloat(),
     onValueChange = {
       try {

@@ -1,0 +1,51 @@
+package ua.smartreminder
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.*
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.unit.*
+
+val Gold = Color(0xFFD4AF37)
+
+@Composable fun appBackground(): Brush {
+  val bg = MaterialTheme.colorScheme.background
+  val dark = bg.red < .5f
+  return Brush.linearGradient(listOf(if (dark) Color(0xFF211C10) else Color(0xFFFFF6DC), bg, if (dark) Color(0xFF12141A) else bg))
+}
+
+@Composable fun Modifier.glass(on: Boolean = false, r: Dp = 20.dp): Modifier {
+  val s = RoundedCornerShape(r)
+  return clip(s).background(if (on) Gold.copy(alpha = .20f) else MaterialTheme.colorScheme.surface.copy(alpha = .72f))
+    .border(1.dp, Gold.copy(alpha = if (on) .8f else .2f), s)
+}
+
+// Линейные значки в поле 24x24
+const val BELL = "M6 17V11a6 6 0 0 1 12 0v6M4 17h16M10 20h4"
+const val GEAR = "M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"
+const val CAL = "M4 6h16v14H4zM4 10h16M8 3v5M16 3v5"
+const val HOME = "M4 11l8-7 8 7M6 10v10h12V10"
+val categoryIcons = listOf(
+  "M5 4h4l2 5-3 2a11 11 0 0 0 5 5l2-3 5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2",
+  "M3 4h3l2 11h10l2-8H7M9 19h.1M17 19h.1",
+  "M9 5a3 3 0 1 0 0 6a3 3 0 1 0 0-6M3 20a6 6 0 0 1 12 0M16 6a3 3 0 0 1 0 5M18 14a6 6 0 0 1 3 6",
+  "M3 7h18v12H3zM3 7l13-3v3M16 13h2",
+  HOME,
+  "M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z")
+
+@Composable fun LineIcon(path: String, size: Dp = 24.dp, color: Color = MaterialTheme.colorScheme.primary) {
+  val p = remember(path) { PathParser().parsePathString(path).toPath() }
+  Canvas(Modifier.size(size)) {
+    val k = this.size.minDimension / 24f
+    scale(k, k, Offset.Zero) { drawPath(p, color, style = Stroke(1.6f, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
+  }
+}
+
+@Composable fun RoundButton(path: String, click: () -> Unit) =
+  Box(Modifier.size(48.dp).glass(r = 24.dp).clickable(onClick = click), Alignment.Center) { LineIcon(path) }

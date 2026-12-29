@@ -17,6 +17,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.*
 import java.text.SimpleDateFormat
@@ -71,7 +72,7 @@ class MainActivity : ComponentActivity() {
       else lightColorScheme(primary = Color(0xFF7A5C00), onPrimary = Color.White,
         background = Color(0xFFF6F7F9), surface = Color.White, onSurfaceVariant = Color(0xFF5C606B))
       MaterialTheme(colors) { Surface(Modifier.fillMaxSize(), color = colors.background) {
-        Column(Modifier.safeDrawingPadding()) {
+        Column(Modifier.background(appBackground()).safeDrawingPadding()) {
           warning?.let { w -> TextButton({ fix?.let { startActivity(it) } }) { Text(w) } }
           Home(focus, dark) { dark = !dark; prefs.edit().putBoolean("dark", dark).apply() }
         }
@@ -116,21 +117,30 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
     }.sortedByDescending { it.id == focus }
   BackHandler(calendar) { calendar = false }
   Box(Modifier.fillMaxSize()) {
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 96.dp),
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 168.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp)) {
       item {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          Column(Modifier.weight(1f)) {
-            Text(if (calendar) "Календарь" else "Мои напоминания", fontSize = 20.sp)
-            Text(fmt("EEEE, d MMMM", now), color = muted)
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(if (calendar) "Календарь" else "Smart Reminder", Modifier.weight(1f), MaterialTheme.colorScheme.primary, fontSize = 22.sp)
+            IconButton(toggle) { Text(if (dark) "☀" else "☾", color = MaterialTheme.colorScheme.primary, fontSize = 20.sp) }
+            RoundButton(BELL) { c.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, c.packageName)) }
+            RoundButton(GEAR) { settings = true }
           }
-          IconButton({ calendar = !calendar }) { Text(if (calendar) "☰" else "📅", fontSize = 20.sp) }
-          IconButton(toggle) { Text(if (dark) "☀" else "☾", fontSize = 22.sp) }
-          IconButton({ settings = true }) { Text("⚙", fontSize = 22.sp) }
+          if (!calendar) Row(Modifier.fillMaxWidth().glass().clickable { calendar = true }.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            LineIcon(CAL, 30.dp)
+            Column(Modifier.weight(1f).padding(start = 14.dp)) {
+              Text(fmt("EEEE, d MMMM", now))
+              Text("Задач на сегодня: ${all.count { !it.done && day(it.dueAt) == today }}", color = muted, fontSize = 13.sp)
+            }
+            Text("›", color = MaterialTheme.colorScheme.primary, fontSize = 26.sp)
+          }
         }
       }
       if (calendar) item {
         val first = YearMonth.now(); val last = today.plusYears(1)
+        Column(Modifier.glass().padding(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
           TextButton({ month = month.minusMonths(1) }, enabled = month > first) { Text("‹", fontSize = 26.sp) }
           Text(fmt("LLLL yyyy", month.atDay(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()),
@@ -144,6 +154,7 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
             (week + List(7 - week.size) { null }).forEach { d ->
               Box(Modifier.weight(1f).heightIn(min = 48.dp)
                 .background(if (d == chosen) MaterialTheme.colorScheme.primary.copy(alpha = .22f) else Color.Transparent, RoundedCornerShape(12.dp))
+                .border(1.dp, if (d == today) Gold else Color.Transparent, RoundedCornerShape(12.dp))
                 .clickable(d != null && d >= today && d <= last) { chosen = d!! }, Alignment.Center) {
                 if (d != null) Column(horizontalAlignment = Alignment.CenterHorizontally) {
                   Text("${d.dayOfMonth}", color = if (d < today || d > last) muted.copy(alpha = .4f) else MaterialTheme.colorScheme.onSurface)
@@ -153,16 +164,32 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
             }
           }
         }
+        }
       } else item {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-          Pick(categories.mapIndexed { i, s -> s.replaceFirst(" ", "\n") + " · ${all.count { !it.done && it.category == i }}" }, cat, 3) { cat = if (cat == it) -1 else it }
-          Pick(listOf("Сегодня", "Активные", "Истекло", "Готово"), tab, 4) { tab = it }
+          Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+            listOf("Сегодня", "Активные", "Истекло", "Готово").forEachIndexed { i, name ->
+              Box(Modifier.glass(tab == i, 24.dp).clickable { tab = i }.heightIn(min = 48.dp).padding(horizontal = 18.dp), Alignment.Center) { Text(name) }
+            }
+          }
+          categories.indices.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+              row.forEach { i ->
+                Column(Modifier.weight(1f).glass(cat == i).clickable { cat = if (cat == i) -1 else i }.padding(16.dp),
+                  Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
+                  LineIcon(categoryIcons[i], 32.dp)
+                  Text(categories[i].substringAfter(" "))
+                  Text("${all.count { !it.done && it.category == i }}", color = muted, fontSize = 13.sp)
+                }
+              }
+            }
+          }
         }
       }
       if (shown.isEmpty()) item { Text(if (calendar) "На этот день событий нет" else "Здесь пока пусто. Нажмите «Добавить»", color = muted) }
       items(shown, key = { it.id }) { t ->
         var menu by remember { mutableStateOf(false) }
-        Card(colors = CardDefaults.cardColors(MaterialTheme.colorScheme.surface)) {
+        Card(Modifier.glass(), colors = CardDefaults.cardColors(Color.Transparent)) {
           Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             Checkbox(t.done, { scope.launch { if (t.done) Reminders.restore(c, t.id) else Reminders.done(c, t.id, t.seriesAt) } })
             Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
@@ -185,8 +212,20 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
         }
       }
     }
-    ExtendedFloatingActionButton({ eventDay = if (calendar) chosen else null; adding = true },
-      Modifier.align(Alignment.BottomEnd).padding(16.dp)) { Text("+ Добавить") }
+    Box(Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 92.dp).size(60.dp)
+      .background(Brush.linearGradient(listOf(Color(0xFFF6E3A1), Gold, Color(0xFF9C7A1C))), RoundedCornerShape(30.dp))
+      .clickable(onClickLabel = "Добавить") { eventDay = if (calendar) chosen else null; adding = true }, Alignment.Center) {
+      Text("+", color = Color.Black, fontSize = 32.sp)
+    }
+    Row(Modifier.align(Alignment.BottomCenter).padding(12.dp).fillMaxWidth().glass(r = 28.dp)) {
+      listOf(Triple(HOME, "Главная", !calendar), Triple(CAL, "Календарь", calendar), Triple(GEAR, "Настройки", false)).forEachIndexed { i, (icon, name, on) ->
+        Column(Modifier.weight(1f).clickable { if (i == 2) settings = true else calendar = i == 1 }.padding(8.dp),
+          horizontalAlignment = Alignment.CenterHorizontally) {
+          LineIcon(icon, color = if (on) MaterialTheme.colorScheme.primary else muted)
+          Text(name, fontSize = 12.sp, color = if (on) MaterialTheme.colorScheme.primary else muted)
+        }
+      }
+    }
   }
   if (settings) SettingsDialog { settings = false }
   if (adding) AddDialog(eventDay, maxOf(cat, 0), dark, { adding = false }) { scope.launch { Reminders.add(c, it) }; adding = false }
@@ -252,6 +291,9 @@ fun pickDateTime(c: android.content.Context, from: Long, dark: Boolean, result: 
       Text(name, Modifier.weight(1f)); Text(if (ok) "✓" else "Настроить")
     }
   AlertDialog(close,
+    modifier = Modifier.border(1.dp, Gold.copy(alpha = .35f), RoundedCornerShape(28.dp)),
+    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = .96f),
+    titleContentColor = MaterialTheme.colorScheme.primary,
     title = { Text("Настройки") },
     confirmButton = { TextButton(close) { Text("Готово") } },
     text = {
