@@ -34,7 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import java.time.*
-fun fmt(p: String, t: Long) = SimpleDateFormat(p, Locale("ru")).format(Date(t))
+fun fmt(p: String, t: Long) = SimpleDateFormat(p, Locale.getDefault()).format(Date(t))
 
 var resumes by mutableIntStateOf(0)
 
@@ -42,6 +42,7 @@ class MainActivity : ComponentActivity() {
   private var warning by mutableStateOf<String?>(null)
   private var fix: Intent? = null
   override fun onResume() {
+    applyLanguage(this)
     resumes++
     super.onResume()
     createChannels(this)
@@ -64,6 +65,7 @@ class MainActivity : ComponentActivity() {
   }
   override fun onCreate(s: Bundle?) {
     super.onCreate(s)
+    applyLanguage(this)
     if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
     val focus = intent.getIntExtra("id", 0)
     if (focus != 0) lifecycleScope.launch { Reminders.stop(applicationContext, focus) }
@@ -95,7 +97,7 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
           val on = i == selected
           Surface({ pick(i) }, Modifier.weight(1f).heightIn(min = 48.dp), shape = RoundedCornerShape(14.dp),
             color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface) {
-            Box(Modifier.padding(6.dp), Alignment.Center) { Text(items[i], textAlign = TextAlign.Center, fontSize = 13.sp) }
+            Box(Modifier.padding(6.dp), Alignment.Center) { Text(tr(items[i]), textAlign = TextAlign.Center, fontSize = 13.sp) }
           }
         }
       }
@@ -109,6 +111,7 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
   var cat by remember { mutableIntStateOf(-1) }
   var calendar by remember { mutableStateOf(false) }
   var settings by remember { mutableStateOf(false) }
+  val free = holidays()
   var heard by remember { mutableStateOf<String?>(null) }
   var adding by remember { mutableStateOf(false) }
   var eventDay by remember { mutableStateOf<LocalDate?>(null) }
@@ -163,14 +166,14 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
             Modifier.weight(1f), textAlign = TextAlign.Center, fontSize = 18.sp)
           TextButton({ month = month.plusMonths(1) }, enabled = month < YearMonth.from(last)) { Text("›", fontSize = 26.sp) }
         }
-        Row { "Пн Вт Ср Чт Пт Сб Вс".split(" ").forEach { Text(it, Modifier.weight(1f), if (it == "Сб" || it == "Вс") weekendColor() else muted, textAlign = TextAlign.Center) } }
+        Row { tr("Пн Вт Ср Чт Пт Сб Вс").split(" ").forEach { Text(it, Modifier.weight(1f), if (it in listOf("Сб", "Вс", "Нд", "Sa", "Su")) weekendColor() else muted, textAlign = TextAlign.Center) } }
         val cells = List(month.atDay(1).dayOfWeek.value - 1) { null } + (1..month.lengthOfMonth()).map { month.atDay(it) }
         cells.chunked(7).forEach { week ->
           Row {
             (week + List(7 - week.size) { null }).forEach { d ->
               Box(Modifier.weight(1f).heightIn(min = 48.dp)
                 .background(if (d == chosen) MaterialTheme.colorScheme.primary.copy(alpha = .22f) else Color.Transparent, RoundedCornerShape(12.dp))
-                .border(1.dp, if (d == today) Gold else Color.Transparent, RoundedCornerShape(12.dp))
+                .border(1.dp, if (d == today) Gold else if (d in free) MaterialTheme.colorScheme.error else Color.Transparent, RoundedCornerShape(12.dp))
                 .clickable(d != null && d >= today && d <= last) { chosen = d!! }, Alignment.Center) {
                 if (d != null) Column(horizontalAlignment = Alignment.CenterHorizontally) {
                   Text("${d.dayOfMonth}", color = if (d < today || d > last) muted.copy(alpha = .4f) else if (d.dayOfWeek.value >= 6) weekendColor() else MaterialTheme.colorScheme.onSurface)
@@ -185,7 +188,7 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
           Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
             listOf("Сегодня", "Активные", "Истекло", "Готово").forEachIndexed { i, name ->
-              Box(Modifier.glass(tab == i, 24.dp).clickable { tab = i }.heightIn(min = 48.dp).padding(horizontal = 18.dp), Alignment.Center) { Text(name) }
+              Box(Modifier.glass(tab == i, 24.dp).clickable { tab = i }.heightIn(min = 48.dp).padding(horizontal = 18.dp), Alignment.Center) { Text(tr(name)) }
             }
           }
           categories.indices.chunked(2).forEach { row ->
@@ -194,7 +197,7 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
                 Column(Modifier.weight(1f).glass(cat == i).clickable { cat = if (cat == i) -1 else i }.padding(16.dp),
                   Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
                   LineIcon(categoryIcons[i], 32.dp)
-                  Text(categories[i].substringAfter(" "))
+                  Text(tr(categories[i].substringAfter(" ")))
                   Text("${all.count { !it.done && it.category == i }}", color = muted, fontSize = 13.sp)
                 }
               }
@@ -202,7 +205,8 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
           }
         }
       }
-      if (shown.isEmpty()) item { Text(if (calendar) "На этот день событий нет" else "Здесь пока пусто. Нажмите «Добавить»", color = muted) }
+      if (calendar) free[chosen]?.let { name -> item { Text("★ $name", color = MaterialTheme.colorScheme.primary) } }
+      if (shown.isEmpty()) item { Text(if (calendar) tr("На этот день событий нет") else "Здесь пока пусто. Нажмите «Добавить»", color = muted) }
       items(shown, key = { it.id }) { t ->
         var menu by remember { mutableStateOf(false) }
         Card(Modifier.pointerInput(t.id) {
@@ -226,9 +230,9 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
               TextButton({ menu = true }) { Text("⋮", fontSize = 20.sp) }
               DropdownMenu(menu, { menu = false }) {
                 if (!t.done) {
-                  DropdownMenuItem({ Text("Перенести") }, { menu = false; pickDateTime(c, t.dueAt, dark) { scope.launch { Reminders.snooze(c, t.id, it) } } })
+                  DropdownMenuItem({ Text(tr("Перенести")) }, { menu = false; pickDateTime(c, t.dueAt, dark) { scope.launch { Reminders.snooze(c, t.id, it) } } })
                 }
-                DropdownMenuItem({ Text("Удалить") }, { menu = false; scope.launch { Reminders.delete(c, t.id) } })
+                DropdownMenuItem({ Text(tr("Удалить")) }, { menu = false; scope.launch { Reminders.delete(c, t.id) } })
               }
             }
           }
@@ -246,7 +250,7 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
         Column(Modifier.weight(1f).clickable { if (i == 2) settings = true else calendar = i == 1 }.padding(8.dp),
           horizontalAlignment = Alignment.CenterHorizontally) {
           LineIcon(icon, color = if (on) MaterialTheme.colorScheme.primary else muted)
-          Text(name, fontSize = 12.sp, color = if (on) MaterialTheme.colorScheme.primary else muted)
+          Text(tr(name), fontSize = 12.sp, color = if (on) MaterialTheme.colorScheme.primary else muted)
         }
       }
     }
@@ -282,24 +286,24 @@ fun pickDateTime(c: android.content.Context, from: Long, dark: Boolean, result: 
     mutableLongStateOf(draft?.dueAt ?: if (morning != null && morning > System.currentTimeMillis()) morning else soon)
   }
   AlertDialog(close,
-    title = { Text(if (draft != null) "Проверьте черновик" else if (event != null) "Новое событие" else "Новая задача") },
+    title = { Text(tr(if (draft != null) "Проверьте черновик" else if (event != null) "Новое событие" else "Новая задача")) },
     confirmButton = { TextButton({
       val now = System.currentTimeMillis()
       val lead = if (event != null) 1 else 0
       if (due <= now) Toast.makeText(c, "Это время уже прошло", Toast.LENGTH_SHORT).show()
       else save(Task(title = title.trim(), category = cat, dueAt = due, priority = pr, note = note, nag = 0,
         repeat = if (event != null) 0 else rep, lead = lead, nextAlarm = alarmFor(due, lead, now)))
-    }, enabled = title.isNotBlank()) { Text("Сохранить") } },
-    dismissButton = { TextButton(close) { Text("Отмена") } },
+    }, enabled = title.isNotBlank()) { Text(tr("Сохранить")) } },
+    dismissButton = { TextButton(close) { Text(tr("Отмена")) } },
     text = {
       Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
-        OutlinedTextField(title, { title = it }, label = { Text("Название") })
+        OutlinedTextField(title, { title = it }, label = { Text(tr("Название")) })
         OutlinedButton({ pickDateTime(c, due, dark) { due = it } }, Modifier.fillMaxWidth()) { Text(fmt("d MMMM yyyy, HH:mm", due)) }
-        if (event != null) Text("Напомним один раз: за день до даты. Если до неё меньше суток, то в назначенное время.", fontSize = 13.sp)
+        if (event != null) Text(tr("Напомним один раз: за день до даты. Если до неё меньше суток, то в назначенное время."), fontSize = 13.sp)
         Pick(categories, cat, 2) { cat = it }
-        if (event == null) { Text("Повтор"); Pick(listOf("Нет", "День", "Неделя", "Месяц"), rep, 2) { rep = it } }
+        if (event == null) { Text(tr("Повтор")); Pick(listOf("Нет", "День", "Неделя", "Месяц"), rep, 2) { rep = it } }
         Pick(listOf("Обычный", "Важный", "Срочный"), pr, 3) { pr = it }
-        OutlinedTextField(note, { note = it }, label = { Text("Заметка") })
+        OutlinedTextField(note, { note = it }, label = { Text(tr("Заметка")) })
       }
     })
 }
@@ -316,28 +320,29 @@ fun pickDateTime(c: android.content.Context, from: Long, dark: Boolean, result: 
   fun app(action: String) = Intent(action).putExtra(Settings.EXTRA_APP_PACKAGE, c.packageName)
   @Composable fun status(name: String, ok: Boolean, open: Intent) =
     TextButton({ c.startActivity(open) }, Modifier.fillMaxWidth()) {
-      Text(name, Modifier.weight(1f)); Text(if (ok) "✓" else "Настроить")
+      Text(tr(name), Modifier.weight(1f)); Text(if (ok) "✓" else tr("Настроить"))
     }
   AlertDialog(close,
     modifier = Modifier.border(1.dp, Gold, RoundedCornerShape(28.dp)),
     containerColor = MaterialTheme.colorScheme.surface.copy(alpha = .96f),
     titleContentColor = MaterialTheme.colorScheme.primary,
-    title = { Text("Настройки") },
-    confirmButton = { TextButton(close) { Text("Готово") } },
+    title = { Text(tr("Настройки")) },
+    confirmButton = { TextButton(close) { Text(tr("Готово")) } },
     text = {
       Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-        Text("Уведомления", color = MaterialTheme.colorScheme.primary)
+        Text(tr("Уведомления"), color = MaterialTheme.colorScheme.primary)
         status("Уведомления Android", notify, app(Settings.ACTION_APP_NOTIFICATION_SETTINGS))
-        Text("Звук")
+        Text(tr("Звук"))
         Pick(sounds, sound, 2) { sound = it; prefs(c).edit().putInt("sound", it).apply(); createChannels(c) }
         Row(verticalAlignment = Alignment.CenterVertically) {
-          Text("Вибрация", Modifier.weight(1f))
+          Text(tr("Вибрация"), Modifier.weight(1f))
           Switch(vib, { vib = it; prefs(c).edit().putBoolean("vib", it).apply(); createChannels(c) })
         }
+        RegionSettings()
         VolumeControl()
         CalendarSyncButton()
-        OutlinedButton({ testNotification(c) }, Modifier.fillMaxWidth()) { Text("Проверить сигнал") }
-        Text("Разрешения")
+        OutlinedButton({ testNotification(c) }, Modifier.fillMaxWidth()) { Text(tr("Проверить сигнал")) }
+        Text(tr("Разрешения"))
         status("Точное время", exact, if (Build.VERSION.SDK_INT >= 31) Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkg)
           else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg))
         status("Работа без ограничений батареи", battery, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
