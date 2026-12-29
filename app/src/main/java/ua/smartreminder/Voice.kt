@@ -58,10 +58,10 @@ fun parseVoice(phrase: String, now: ZonedDateTime = ZonedDateTime.now()): Task {
 }
 
 private fun speechError(code: Int) = when (code) {
-  SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_SERVER -> "Нет сети для распознавания"
-  SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Не расслышал, повторите"
-  SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Нет доступа к микрофону. Разрешите его в настройках приложения"
-  else -> "Ошибка распознавания ($code)"
+  SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_SERVER -> tr("Нет сети для распознавания")
+  SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> tr("Не расслышал, повторите")
+  SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> tr("Нет доступа к микрофону. Разрешите его в настройках приложения")
+  else -> tr("Ошибка распознавания (%s)", code)
 }
 
 @Composable fun VoiceButton(result: (String) -> Unit) {
@@ -71,7 +71,7 @@ private fun speechError(code: Int) = when (code) {
   val recognizer = remember { if (SpeechRecognizer.isRecognitionAvailable(c)) SpeechRecognizer.createSpeechRecognizer(c) else null }
   DisposableEffect(recognizer) { onDispose { recognizer?.destroy() } }
   fun listen() {
-    val r = recognizer ?: run { error = "На телефоне нет службы распознавания речи"; return }
+    val r = recognizer ?: run { error = tr("На телефоне нет службы распознавания речи"); return }
     r.setRecognitionListener(object : RecognitionListener {
       override fun onReadyForSpeech(p: Bundle?) {}
       override fun onBeginningOfSpeech() {}
@@ -84,7 +84,7 @@ private fun speechError(code: Int) = when (code) {
       override fun onResults(b: Bundle?) {
         state = 0
         val text = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-        if (text.isNullOrBlank()) error = "Не расслышал, повторите" else result(text)
+        if (text.isNullOrBlank()) error = tr("Не расслышал, повторите") else result(text)
       }
     })
     state = 1
@@ -112,8 +112,8 @@ private fun speechError(code: Int) = when (code) {
         Box(Modifier.width(2.dp).height((h * (1f - live * if (i % 2 == 0) .6f else -.2f)).dp).background(Gold))
       }
     }
-    Text(listOf("Voice\nГолос", "Слушаю…", "Разбор…")[state], Modifier.padding(end = 8.dp),
+    Text(listOf("Voice\nГолос", tr("Слушаю…"), tr("Разбор…"))[state], Modifier.padding(end = 8.dp),
       MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, lineHeight = 13.sp)
   }
-  error?.let { AlertDialog({ error = null }, confirmButton = { TextButton({ error = null }) { Text("Понятно") } }, text = { Text(it) }) }
+  error?.let { AlertDialog({ error = null }, confirmButton = { TextButton({ error = null }) { Text(tr("Понятно")) } }, text = { Text(it) }) }
 }

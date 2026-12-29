@@ -22,7 +22,7 @@ fun VolumeControl() {
   var volume by remember(resumes) { mutableIntStateOf(audio.getStreamVolume(stream)) }
   val normal = audio.ringerMode == AudioManager.RINGER_MODE_NORMAL
 
-  Text("Громкость уведомлений: $volume из $max")
+  Text(tr("Громкость уведомлений: %s из %s", volume, max))
   Slider(
     thumb = { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.size(22.dp).background(Gold, androidx.compose.foundation.shape.CircleShape)) },
     value = volume.coerceIn(1, max).toFloat(),
@@ -38,8 +38,8 @@ fun VolumeControl() {
     steps = max - 2,
     enabled = normal && !audio.isVolumeFixed
   )
-  if (!normal) Text("Телефон в режиме вибрации или без звука")
+  if (!normal) Text(tr("Телефон в режиме вибрации или без звука"))
   TextButton({ c.startActivity(Intent(Settings.ACTION_SOUND_SETTINGS)) }) {
-    Text("Настройки звука Android")
+    Text(tr("Настройки звука Android"))
   }
 }

@@ -37,9 +37,9 @@ private fun values(t: Task) = ContentValues().apply {
 /** Двусторонний обмен: новое и изменённое. Удаления намеренно не переносятся. */
 suspend fun syncCalendar(c: Context): String = withContext(Dispatchers.IO) {
   syncLock.withLock {
-    if (!granted(c)) return@withLock "Нет доступа к календарю"
+    if (!granted(c)) return@withLock tr("Нет доступа к календарю")
     try {
-      val cal = calendarId(c) ?: return@withLock "Не найден календарь для записи"
+      val cal = calendarId(c) ?: return@withLock tr("Не найден календарь для записи")
       val map = c.getSharedPreferences("sync", Context.MODE_PRIVATE)
       val now = System.currentTimeMillis()
       var sent = 0; var got = 0
@@ -72,14 +72,14 @@ suspend fun syncCalendar(c: Context): String = withContext(Dispatchers.IO) {
         while (it.moveToNext()) {
           val id = it.getString(0); if (id in known) continue
           val start = it.getLong(1)
-          val task = Task(title = it.getString(2) ?: "Событие", category = 5, dueAt = start, nag = 0, nextAlarm = alarmFor(start, 0, now))
+          val task = Task(title = it.getString(2) ?: tr("Событие"), category = 5, dueAt = start, nag = 0, nextAlarm = alarmFor(start, 0, now))
           val row = Db.dao(c).save(task).toInt()
           Reminders.add(c, task.copy(id = row))
           map.edit().putString("t$row", "$id|$start|${task.title}").apply(); got++
         }
       }
-      "Синхронизировано: в календарь $sent, из календаря $got"
-    } catch (e: Exception) { "Ошибка синхронизации: ${e.message}" }
+      tr("Синхронизировано: в календарь %s, из календаря %s", sent, got)
+    } catch (e: Exception) { tr("Ошибка синхронизации: %s", e.message) }
   }
 }
 
@@ -91,7 +91,7 @@ suspend fun syncCalendar(c: Context): String = withContext(Dispatchers.IO) {
     scope.launch { Toast.makeText(c, syncCalendar(c), Toast.LENGTH_LONG).show() }
   }
   val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
-    if (r.values.all { it }) run() else Toast.makeText(c, "Нет доступа к календарю", Toast.LENGTH_LONG).show()
+    if (r.values.all { it }) run() else Toast.makeText(c, tr("Нет доступа к календарю"), Toast.LENGTH_LONG).show()
   }
-  OutlinedButton({ if (granted(c)) run() else ask.launch(access) }, Modifier.fillMaxWidth()) { Text("Синхронизировать календарь") }
+  OutlinedButton({ if (granted(c)) run() else ask.launch(access) }, Modifier.fillMaxWidth()) { Text(tr("Синхронизировать календарь")) }
 }

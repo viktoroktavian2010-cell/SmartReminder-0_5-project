@@ -49,11 +49,11 @@ class MainActivity : ComponentActivity() {
     val pkg = android.net.Uri.parse("package:$packageName")
     when {
       !getSystemService(NotificationManager::class.java).areNotificationsEnabled() -> {
-        warning = "Уведомления выключены. Нажмите, чтобы включить"
+        warning = tr("Уведомления выключены. Нажмите, чтобы включить")
         fix = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
       }
       Build.VERSION.SDK_INT >= 31 && !getSystemService(AlarmManager::class.java).canScheduleExactAlarms() -> {
-        warning = "Нет доступа к точным будильникам. Нажмите, чтобы разрешить"
+        warning = tr("Нет доступа к точным будильникам. Нажмите, чтобы разрешить")
         fix = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkg)
       }
       else -> warning = null
@@ -141,7 +141,7 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
               val time = System.currentTimeMillis()
               if (task.title.isNotBlank() && task.nextAlarm > 0 && task.dueAt > time) {
                 scope.launch { Reminders.add(c, task.copy(nextAlarm = alarmFor(task.dueAt, 0, time))) }
-                Toast.makeText(c, "Напомним ${fmt("d MMMM, HH:mm", task.dueAt)}: ${task.title}", Toast.LENGTH_LONG).show()
+                Toast.makeText(c, tr("Напомним %s: %s", fmt("d MMMM, HH:mm", task.dueAt), task.title), Toast.LENGTH_LONG).show()
               } else heard = phrase
             }
             RoundButton(if (dark) SUN else MOON, toggle)
@@ -151,7 +151,7 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
             LineIcon(CAL, 30.dp)
             Column(Modifier.weight(1f).padding(start = 14.dp)) {
               Text(fmt("EEEE, d MMMM", now))
-              Text("Задач на сегодня: ${all.count { !it.done && day(it.dueAt) == today }}", color = muted, fontSize = 13.sp)
+              Text(tr("Задач на сегодня: %s", all.count { !it.done && day(it.dueAt) == today }), color = muted, fontSize = 13.sp)
             }
             Text("›", color = MaterialTheme.colorScheme.primary, fontSize = 26.sp)
           }
@@ -187,7 +187,7 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
       } else item {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
           Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-            listOf("Сегодня", "Активные", "Истекло", "Готово").forEachIndexed { i, name ->
+            listOf("Сегодня", "Активные", "Истекло", tr("Готово")).forEachIndexed { i, name ->
               Box(Modifier.glass(tab == i, 24.dp).clickable { tab = i }.heightIn(min = 48.dp).padding(horizontal = 18.dp), Alignment.Center) { Text(tr(name)) }
             }
           }
@@ -207,14 +207,14 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
       }
       if (calendar) free[chosen]?.let { name -> item { Text("★ $name", color = MaterialTheme.colorScheme.primary) } }
       if (!calendar) item { AssistantCard(all) }
-      if (shown.isEmpty()) item { Text(if (calendar) tr("На этот день событий нет") else "Здесь пока пусто. Нажмите «Добавить»", color = muted) }
+      if (shown.isEmpty()) item { Text(if (calendar) tr("На этот день событий нет") else tr("Здесь пока пусто. Нажмите «Добавить»"), color = muted) }
       items(shown, key = { it.id }) { t ->
         var menu by remember { mutableStateOf(false) }
         Card(Modifier.pointerInput(t.id) {
           var x = 0f
           detectHorizontalDragGestures(onDragStart = { x = 0f }, onDragEnd = {
             if (kotlin.math.abs(x) > 80.dp.toPx()) scope.launch {
-              Reminders.stop(c, t.id); Toast.makeText(c, "Повторы отключены", Toast.LENGTH_SHORT).show()
+              Reminders.stop(c, t.id); Toast.makeText(c, tr("Повторы отключены"), Toast.LENGTH_SHORT).show()
             }
           }) { _, d -> x += d }
         }.glass().border(1.5.dp, MaterialTheme.colorScheme.error, RoundedCornerShape(20.dp)), colors = CardDefaults.cardColors(Color.Transparent)) {
@@ -223,7 +223,7 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
             Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
               Text(listOf("", "❗ ", "‼️ ")[t.priority] + t.title, fontSize = 17.sp,
                 textDecoration = if (t.done) TextDecoration.LineThrough else null)
-              Text("${fmt("d MMM, HH:mm", t.dueAt)}, ${categories[t.category]}" + if (t.lead > 0) ". Напомним за день" else "",
+              Text("${fmt("d MMM, HH:mm", t.dueAt)}, ${tr(categories[t.category])}" + if (t.lead > 0) tr(". Напомним за день") else "",
                 color = if (!t.done && t.dueAt < now) MaterialTheme.colorScheme.error else muted, fontSize = 13.sp)
               if (t.note.isNotBlank()) Text(t.note, color = muted, fontSize = 13.sp)
             }
@@ -243,11 +243,11 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
     Box(Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 92.dp).size(60.dp)
       .shadow(12.dp, RoundedCornerShape(30.dp))
       .background(Brush.linearGradient(listOf(Color(0xFFF1E2B8), Gold, Color(0xFF7D6432))), RoundedCornerShape(30.dp))
-      .clickable(onClickLabel = "Добавить") { eventDay = if (calendar) chosen else null; adding = true }, Alignment.Center) {
+      .clickable(onClickLabel = tr("Добавить")) { eventDay = if (calendar) chosen else null; adding = true }, Alignment.Center) {
       Text("+", color = Color.Black, fontSize = 32.sp)
     }
     Row(Modifier.align(Alignment.BottomCenter).padding(12.dp).fillMaxWidth().glass(r = 28.dp)) {
-      listOf(Triple(HOME, "Главная", !calendar), Triple(CAL, "Календарь", calendar), Triple(GEAR, "Настройки", false)).forEachIndexed { i, (icon, name, on) ->
+      listOf(Triple(HOME, "Главная", !calendar), Triple(CAL, "Календарь", calendar), Triple(GEAR, tr("Настройки"), false)).forEachIndexed { i, (icon, name, on) ->
         Column(Modifier.weight(1f).clickable { if (i == 2) settings = true else calendar = i == 1 }.padding(8.dp),
           horizontalAlignment = Alignment.CenterHorizontally) {
           LineIcon(icon, color = if (on) MaterialTheme.colorScheme.primary else muted)
@@ -271,7 +271,7 @@ fun pickDateTime(c: android.content.Context, from: Long, dark: Boolean, result: 
     TimePickerDialog(c, style, { _, h, min ->
       k.set(y, m, d, h, min, 0); k.set(Calendar.MILLISECOND, 0)
       if (k.timeInMillis > System.currentTimeMillis()) result(k.timeInMillis)
-      else Toast.makeText(c, "Выберите время в будущем", Toast.LENGTH_SHORT).show()
+      else Toast.makeText(c, tr("Выберите время в будущем"), Toast.LENGTH_SHORT).show()
     }, k[Calendar.HOUR_OF_DAY], k[Calendar.MINUTE], true).show()
   }, k[Calendar.YEAR], k[Calendar.MONTH], k[Calendar.DAY_OF_MONTH]).apply { datePicker.minDate = System.currentTimeMillis() - 1000 }.show()
 }
@@ -287,11 +287,11 @@ fun pickDateTime(c: android.content.Context, from: Long, dark: Boolean, result: 
     mutableLongStateOf(draft?.dueAt ?: if (morning != null && morning > System.currentTimeMillis()) morning else soon)
   }
   AlertDialog(close,
-    title = { Text(tr(if (draft != null) "Проверьте черновик" else if (event != null) "Новое событие" else "Новая задача")) },
+    title = { Text(tr(if (draft != null) tr("Проверьте черновик") else if (event != null) tr("Новое событие") else tr("Новая задача"))) },
     confirmButton = { TextButton({
       val now = System.currentTimeMillis()
       val lead = if (event != null) 1 else 0
-      if (due <= now) Toast.makeText(c, "Это время уже прошло", Toast.LENGTH_SHORT).show()
+      if (due <= now) Toast.makeText(c, tr("Это время уже прошло"), Toast.LENGTH_SHORT).show()
       else save(Task(title = title.trim(), category = cat, dueAt = due, priority = pr, note = note, nag = 0,
         repeat = if (event != null) 0 else rep, lead = lead, nextAlarm = alarmFor(due, lead, now)))
     }, enabled = title.isNotBlank()) { Text(tr("Сохранить")) } },
@@ -332,7 +332,7 @@ fun pickDateTime(c: android.content.Context, from: Long, dark: Boolean, result: 
     text = {
       Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
         Text(tr("Уведомления"), color = MaterialTheme.colorScheme.primary)
-        status("Уведомления Android", notify, app(Settings.ACTION_APP_NOTIFICATION_SETTINGS))
+        status(tr("Уведомления Android"), notify, app(Settings.ACTION_APP_NOTIFICATION_SETTINGS))
         Text(tr("Звук"))
         Pick(sounds, sound, 2) { sound = it; prefs(c).edit().putInt("sound", it).apply(); createChannels(c) }
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -344,9 +344,9 @@ fun pickDateTime(c: android.content.Context, from: Long, dark: Boolean, result: 
         CalendarSyncButton()
         OutlinedButton({ testNotification(c) }, Modifier.fillMaxWidth()) { Text(tr("Проверить сигнал")) }
         Text(tr("Разрешения"))
-        status("Точное время", exact, if (Build.VERSION.SDK_INT >= 31) Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkg)
+        status(tr("Точное время"), exact, if (Build.VERSION.SDK_INT >= 31) Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkg)
           else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg))
-        status("Работа без ограничений батареи", battery, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        status(tr("Работа без ограничений батареи"), battery, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
       }
     })
 }

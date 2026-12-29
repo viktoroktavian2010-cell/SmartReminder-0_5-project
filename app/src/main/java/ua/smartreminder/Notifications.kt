@@ -19,7 +19,7 @@ class AlarmReceiver : BroadcastReceiver() {
     val sound = createChannels(c)
     // повторы идут в тихий канал: без звука и вибрации
     val channel = if (attempt == 0) sound else "quiet".also {
-      nm.createNotificationChannel(NotificationChannel(it, "Тихие повторы", NotificationManager.IMPORTANCE_LOW))
+      nm.createNotificationChannel(NotificationChannel(it, tr("Тихие повторы"), NotificationManager.IMPORTANCE_LOW))
       nm.cancel(t.id)
     }
     val open = PendingIntent.getActivity(c, t.id,
@@ -29,9 +29,9 @@ class AlarmReceiver : BroadcastReceiver() {
     val time = SimpleDateFormat(if (t.lead > 0) "d MMMM, HH:mm" else "HH:mm", Locale.getDefault()).format(Date(t.dueAt))
     nm.notify(t.id, Notification.Builder(c, channel)
       .setSmallIcon(R.drawable.ic_bell)
-      .setContentTitle(t.title).setContentText("$time · ${categories[t.category]}")
+      .setContentTitle(t.title).setContentText("$time · ${tr(categories[t.category])}")
       .setContentIntent(open).setDeleteIntent(pending(c, t, "dismiss")).setCategory(Notification.CATEGORY_REMINDER).setAutoCancel(true)
-      .addAction(action("Выполнено", "done")).addAction(action("Через 30 мин", "snooze"))
+      .addAction(action(tr("Выполнено"), "done")).addAction(action(tr("Через 30 мин"), "snooze"))
       .build())
   }
 }
@@ -41,6 +41,7 @@ fun prefs(c: Context) = c.getSharedPreferences("ui", Context.MODE_PRIVATE)
 
 /** Android не меняет звук готового канала, поэтому на каждый набор настроек свой канал. */
 fun createChannels(c: Context): String {
+  applyLanguage(c)
   val nm = c.getSystemService(NotificationManager::class.java)
   val sound = prefs(c).getInt("sound", 0); val vib = prefs(c).getBoolean("vib", true)
   val id = "rem_${sound}_$vib"
@@ -54,7 +55,7 @@ fun createChannels(c: Context): String {
   val attrs = android.media.AudioAttributes.Builder()
     .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION)
     .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
-  nm.createNotificationChannel(NotificationChannel(id, "Напоминания", NotificationManager.IMPORTANCE_HIGH).apply {
+  nm.createNotificationChannel(NotificationChannel(id, tr("Напоминания"), NotificationManager.IMPORTANCE_HIGH).apply {
     setSound(uri, attrs)
     enableVibration(vib)
     if (vib) vibrationPattern = longArrayOf(0, 400, 200, 400)
@@ -64,5 +65,5 @@ fun createChannels(c: Context): String {
 
 fun testNotification(c: Context) {
   c.getSystemService(NotificationManager::class.java).notify(-1, Notification.Builder(c, createChannels(c))
-    .setSmallIcon(R.drawable.ic_bell).setContentTitle("Проверка напоминания").setContentText("Так будет звучать сигнал").build())
+    .setSmallIcon(R.drawable.ic_bell).setContentTitle(tr("Проверка напоминания")).setContentText(tr("Так будет звучать сигнал")).build())
 }

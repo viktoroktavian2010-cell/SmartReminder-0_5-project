@@ -36,14 +36,14 @@ fun tips(all: List<Task>, now: Long, zone: ZoneId = ZoneId.systemDefault()): Lis
     if (list.size <= DAY_LIMIT) continue
     val t = list.filter { it.priority == 0 && it.lead == 0 && it.repeat == 0 && it.dueAt > now }.maxByOrNull { it.dueAt } ?: continue
     val to = free(d)
-    result += Tip("load${t.id}", "На ${d.dayOfMonth}.${d.monthValue} запланировано ${list.size} задач. Перенести «${t.title}» на ${to.dayOfMonth}.${to.monthValue}?",
-      "Перенести", t, moveTo = moved(t, to, local(t.dueAt, zone).toLocalTime()))
+    result += Tip("load${t.id}", tr("На %s запланировано %s задач. Перенести «%s» на %s?", "${d.dayOfMonth}.${d.monthValue}", list.size, t.title, "${to.dayOfMonth}.${to.monthValue}"),
+      tr("Перенести"), t, moveTo = moved(t, to, local(t.dueAt, zone).toLocalTime()))
   }
   // 2. Просроченное: предлагаем привычное время
   active.filter { it.dueAt < now && it.lead == 0 && it.repeat == 0 }.minByOrNull { it.dueAt }?.let { t ->
     val hour = usualHour(all, zone)
     val d = free(today)
-    result += Tip("late${t.id}", "«${t.title}» просрочено. Перенести на ${d.dayOfMonth}.${d.monthValue}, $hour:00?", "Перенести", t, moveTo = moved(t, d, LocalTime.of(hour, 0)))
+    result += Tip("late${t.id}", tr("«%s» просрочено. Перенести на %s, %s:00?", t.title, "${d.dayOfMonth}.${d.monthValue}", hour), tr("Перенести"), t, moveTo = moved(t, d, LocalTime.of(hour, 0)))
   }
   // 3. Привычка: одна и та же задача с равными промежутками
   all.groupBy { it.title.trim().lowercase() }.values.forEach { same ->
@@ -52,7 +52,7 @@ fun tips(all: List<Task>, now: Long, zone: ZoneId = ZoneId.systemDefault()): Lis
     if (days.size < 3) return@forEach
     val gap = days.zipWithNext { a, b -> ChronoUnit.DAYS.between(a, b) }.sorted().let { it[it.size / 2] }
     val (repeat, name) = when (gap) { 1L -> 1 to "каждый день"; in 6L..8L -> 2 to "каждую неделю"; in 27L..32L -> 3 to "каждый месяц"; else -> return@forEach }
-    result += Tip("habit${t.id}", "Вы часто планируете «${t.title}». Повторять $name?", "Повторять", t, repeat = repeat)
+    result += Tip("habit${t.id}", tr("Вы часто планируете «%s». Повторять %s?", t.title, tr(name)), tr("Повторять"), t, repeat = repeat)
   }
   return result
 }
@@ -67,7 +67,7 @@ fun tips(all: List<Task>, now: Long, zone: ZoneId = ZoneId.systemDefault()): Lis
     prefs(c).edit().putStringSet("hidden", hidden).apply()
   }
   Column(Modifier.fillMaxWidth().glass(true).padding(16.dp)) {
-    Text("✦ Помощник", color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
+    Text(tr("✦ Помощник"), color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
     Text(tip.text)
     Row {
       TextButton({
@@ -77,7 +77,7 @@ fun tips(all: List<Task>, now: Long, zone: ZoneId = ZoneId.systemDefault()): Lis
           else Reminders.add(c, tip.task.copy(repeat = tip.repeat, anchor = tip.task.dueAt))
         }
       }) { Text(tip.action) }
-      TextButton({ hide() }) { Text("Не сейчас") }
+      TextButton({ hide() }) { Text(tr("Не сейчас")) }
     }
   }
 }
