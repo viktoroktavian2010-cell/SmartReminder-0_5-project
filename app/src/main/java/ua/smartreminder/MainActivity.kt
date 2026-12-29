@@ -262,6 +262,7 @@ fun pickDateTime(c: android.content.Context, from: Long, dark: Boolean, result: 
           Text("Вибрация", Modifier.weight(1f))
           Switch(vib, { vib = it; prefs(c).edit().putBoolean("vib", it).apply(); createChannels(c) })
         }
+        VolumeControl()
         OutlinedButton({ testNotification(c) }, Modifier.fillMaxWidth()) { Text("Проверить сигнал") }
         Text("Разрешения")
         status("Уведомления", notify, app(Settings.ACTION_APP_NOTIFICATION_SETTINGS))
