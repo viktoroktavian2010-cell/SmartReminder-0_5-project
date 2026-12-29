@@ -120,3 +120,5 @@
 Взять из календаря=Use calendar version
 Конфликтов: %s=Conflicts: %s
 Пропущено сложных повторов: %s=Complex repeats skipped: %s
+Офлайн-режим · всё сохранено на телефоне=Offline · everything is saved on the phone
+Обновлено: %s=Updated: %s
