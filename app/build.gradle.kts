@@ -4,7 +4,10 @@ plugins {
 }
 android {
   namespace = "ua.smartreminder"; compileSdk = 35
-  defaultConfig { applicationId = "ua.smartreminder"; minSdk = 26; targetSdk = 35; versionCode = 5; versionName = "0.5" }
+  defaultConfig { applicationId = "ua.smartreminder"; minSdk = 26; targetSdk = 35; versionName = "0.5"
+    // растёт с каждым запуском GitHub Actions, поэтому новая сборка не считается откатом версии
+    versionCode = 100 + (System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 0)
+  }
   // постоянный ключ из секретов GitHub; без него действует обычный debug-ключ машины
   System.getenv("KEYSTORE_FILE")?.takeIf { it.isNotEmpty() }?.let { path ->
     signingConfigs.getByName("debug") {

@@ -69,7 +69,8 @@ class MainActivity : ComponentActivity() {
     super.onCreate(s)
     applyLanguage(this)
     Adaptive.log(this, "open")
-    if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
+    // на первом запуске разрешение спрашивает онбординг
+    if (Build.VERSION.SDK_INT >= 33 && prefs(this).getBoolean("onboarded", false)) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
     val focus = intent.getIntExtra("id", 0)
     if (focus != 0) lifecycleScope.launch { Reminders.stop(applicationContext, focus) }
     val prefs = getSharedPreferences("ui", MODE_PRIVATE)
@@ -83,7 +84,17 @@ class MainActivity : ComponentActivity() {
       MaterialTheme(colors) { Surface(Modifier.fillMaxSize(), color = colors.background) {
         Column(Modifier.background(appBackground()).safeDrawingPadding()) {
           NetStatus()
-          Home(focus, dark, warning, { fix?.let { startActivity(it) } }) { dark = !dark; prefs.edit().putBoolean("dark", dark).apply() }
+          var intro by remember { mutableStateOf<Boolean?>(null) }
+          fun finish() { prefs.edit().putBoolean("onboarded", true).apply(); intro = false }
+          LaunchedEffect(Unit) {
+            // у кого уже есть задачи, тому онбординг не нужен
+            if (prefs.getBoolean("onboarded", false) || Db.dao(applicationContext).all().isNotEmpty()) finish() else intro = true
+          }
+          when (intro) {
+            true -> Onboarding(dark) { finish() }
+            false -> Home(focus, dark, warning, { fix?.let { startActivity(it) } }) { dark = !dark; prefs.edit().putBoolean("dark", dark).apply() }
+            null -> {}
+          }
         }
       } }
     }
@@ -426,6 +437,7 @@ fun pickDateTime(c: android.content.Context, from: Long, dark: Boolean, result: 
         VolumeControl()
         CalendarSyncButton()
         AlarmSettings()
+        BackupSettings()
         Row(verticalAlignment = Alignment.CenterVertically) {
           Text(tr("Светлая тема"), Modifier.weight(1f))
           Switch(!dark, { toggle() })

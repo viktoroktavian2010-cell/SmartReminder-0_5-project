@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.Flow
 )
 @Dao interface TaskDao {
   @Query("SELECT * FROM Task ORDER BY done, dueAt") fun observe(): Flow<List<Task>>
+  @Query("SELECT * FROM Task") suspend fun all(): List<Task>
   @Query("SELECT * FROM Task WHERE done = 0") suspend fun active(): List<Task>
   @Query("SELECT * FROM Task WHERE id = :id") suspend fun get(id: Int): Task?
   @Upsert suspend fun save(t: Task): Long

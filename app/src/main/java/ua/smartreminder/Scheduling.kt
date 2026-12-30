@@ -45,6 +45,21 @@ object Reminders {
     clear(c, id)
     if (soft(c).contains("n$id")) { reset(c, id); put(c, t.copy(nextAlarm = 0)) }
   }
+  /** Добавляет задачи из копии, не трогая имеющиеся. Повторный импорт того же файла не создаёт дублей. */
+  suspend fun import(c: Context, tasks: List<Task>): Int = lock.withLock {
+    val now = System.currentTimeMillis()
+    fun key(t: Task) = listOf(t.createdAt, t.title, t.seriesAt, t.done)
+    val added = Db.get(c).withTransaction {
+      val known = Db.dao(c).all().map(::key).toMutableSet()
+      // прошедшие сигналы выключаем, чтобы после импорта они не зазвучали все сразу
+      tasks.filter { known.add(key(it)) }.map { t ->
+        val task = t.copy(id = 0, nextAlarm = if (t.nextAlarm > now) t.nextAlarm else 0)
+        task.copy(id = Db.dao(c).save(task).toInt())
+      }
+    }
+    added.forEach { schedule(c, it) }
+    added.size
+  }
   suspend fun restoreAll(c: Context) = lock.withLock { Db.dao(c).active().forEach { schedule(c, it) }; Adaptive.plan(c) }
 
   suspend fun done(c: Context, id: Int, series: Long) = change(c, id) { t ->
