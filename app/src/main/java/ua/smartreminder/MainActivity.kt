@@ -158,7 +158,6 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
                 Toast.makeText(c, tr("Напомним %s: %s", fmt("d MMMM, HH:mm", task.dueAt), task.title), Toast.LENGTH_LONG).show()
               } else heard = phrase
             }
-            RoundButton(if (dark) SUN else MOON, toggle)
           }
           if (!calendar) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
             listOf("Сегодня", "Активные", "Истекло", tr("Готово")).forEachIndexed { i, name ->
@@ -281,7 +280,7 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
       }
     }
   }
-  if (settings) SettingsDialog { settings = false }
+  if (settings) SettingsDialog(dark, toggle) { settings = false }
   heard?.let { phrase ->
     val draft = remember(phrase) { parseVoice(phrase) }
     AddDialog(null, draft.category, dark, { heard = null }, draft) { scope.launch { Reminders.add(c, it) }; heard = null }
@@ -355,7 +354,7 @@ fun pickDateTime(c: android.content.Context, from: Long, dark: Boolean, result: 
     })
 }
 
-@Composable fun SettingsDialog(close: () -> Unit) {
+@Composable fun SettingsDialog(dark: Boolean, toggle: () -> Unit, close: () -> Unit) {
   val c = LocalContext.current
   var sound by remember { mutableIntStateOf(prefs(c).getInt("sound", 0)) }
   var vib by remember { mutableStateOf(prefs(c).getBoolean("vib", true)) }
@@ -391,6 +390,10 @@ fun pickDateTime(c: android.content.Context, from: Long, dark: Boolean, result: 
         VolumeControl()
         CalendarSyncButton()
         AlarmSettings()
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Text(tr("Светлая тема"), Modifier.weight(1f))
+          Switch(!dark, { toggle() })
+        }
         Text(tr("Разрешения"))
         status(tr("Точное время"), exact, if (Build.VERSION.SDK_INT >= 31) Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkg)
           else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg))
