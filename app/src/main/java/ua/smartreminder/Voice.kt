@@ -36,6 +36,13 @@ private fun digits(text: String): String = text
     Regex(number).findAll(m.value).joinToString(" ") { n -> "%02d".format(n.value.split(" ").sumOf { numbers.getValue(it) }) }
   }
 
+private val weekdays = listOf("понедельник", "вторник", "сред[уа]", "четверг", "пятниц[уа]", "суббот[уа]", "воскресенье")
+/** Любые формы дней недели («к пятнице», «по средам»): их не угадываем, а показываем черновик. */
+private const val weekdayForms = "понедельник\\S*|вторник\\S*|сред(а|у|ы|е|ой|ам)|четверг\\S*|пятниц\\S*|суббот\\S*|воскресень\\S*"
+private val months = listOf("января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря")
+/** Остаток фразы с такими словами значит, что дата понята не полностью: нужна проверка человеком. */
+private val unclearDate = Regex(" ($weekdayForms|${months.joinToString("|")}|числа|через|следующ\\S*|выходн\\S*|\\d{1,2}[./]\\d{1,2}([./]\\d{2,4})?|20\\d\\d)(?= )")
+
 /** Локальный разбор русской фразы: название, дата, время, категория, приоритет. */
 fun parseVoice(phrase: String, now: ZonedDateTime = ZonedDateTime.now()): Task {
   var rest = digits(" ${phrase.lowercase().trimEnd('.', '!', '?')} ")
@@ -53,8 +60,11 @@ fun parseVoice(phrase: String, now: ZonedDateTime = ZonedDateTime.now()): Task {
     take(" сегодня(?= )") != null -> 0L
     else -> null
   }
+  val weekday = weekdays.indices.firstOrNull { take(" (в|во) ${weekdays[it]}(?= )") != null }
+  val date = take(" (\\d{1,2}) (${months.joinToString("|")})(?= )")
   val time = take(" в (\\d{1,2})([:. ](\\d{2}))?( час(а|ов)?)?( утра| дня| вечера| ночи)?(?= )")
-  if (due == null && (time != null || days != null)) {
+  var unclear = listOf(days, weekday, date).count { it != null } > 1
+  if (due == null && (time != null || days != null || weekday != null || date != null)) {
     var h = time?.groupValues?.get(1)?.toInt() ?: 9
     val m = time?.groupValues?.get(3)?.toIntOrNull() ?: 0
     val part = time?.groupValues?.get(6)?.trim()
@@ -62,16 +72,27 @@ fun parseVoice(phrase: String, now: ZonedDateTime = ZonedDateTime.now()): Task {
     else if (part == "ночи" && h == 12) h = 0
     else if (part.isNullOrEmpty() && time != null && h in 1..7) h += 12 // «в пять» = 17:00
     var d = now.plusDays(days ?: 0).withHour(h.coerceAtMost(23)).withMinute(m.coerceAtMost(59)).withSecond(0).withNano(0)
-    if (days == null && !d.isAfter(now)) d = d.plusDays(1)
+    if (date != null) {
+      val day = date.groupValues[1].toInt()
+      val month = months.indexOf(date.groupValues[2]) + 1
+      // прошедшая дата относится к следующему году; несуществующую (31 апреля) не угадываем
+      val found = (now.year..now.year + 1).filter { YearMonth.of(it, month).isValidDay(day) }
+        .map { d.withDayOfMonth(1).withYear(it).withMonth(month).withDayOfMonth(day) }.firstOrNull { it.isAfter(now) }
+      if (found == null) unclear = true else d = found
+    } else if (weekday != null) {
+      d = d.plusDays(((weekday + 1 - d.dayOfWeek.value + 7) % 7).toLong())
+      if (!d.isAfter(now)) d = d.plusWeeks(1)
+    } else if (days == null && !d.isAfter(now)) d = d.plusDays(1)
     due = d
   }
+  if (unclearDate.containsMatchIn(rest)) unclear = true
   val keys = listOf(listOf("позвон", "звонок", "набрать"), listOf("купи", "магазин"), listOf("встреч", "собрани"),
     listOf("оплат", "заплат", "счет", "счёт"), listOf("дом", "убра", "постира", "полить"))
   val category = keys.indexOfFirst { list -> list.any { rest.contains(" $it") } }.let { if (it < 0) 5 else it }
   val priority = if (take(" срочн\\S*(?= )") != null) 2 else if (take(" важн\\S*(?= )") != null) 1 else 0
   val title = rest.replace(Regex("\\s+"), " ").trim().removePrefix("напомни мне ").removePrefix("напомни ")
   val at = (due ?: now.plusHours(1)).toInstant().toEpochMilli()
-  return Task(title = title.replaceFirstChar { it.uppercase() }, category = category, dueAt = at, priority = priority, note = "", nag = 0, repeat = 0, lead = 0, nextAlarm = if (due == null) 0 else at)
+  return Task(title = title.replaceFirstChar { it.uppercase() }, category = category, dueAt = at, priority = priority, note = "", nag = 0, repeat = 0, lead = 0, nextAlarm = if (due == null || unclear) 0 else at)
 }
 
 private fun speechError(code: Int) = when (code) {
