@@ -153,3 +153,5 @@
 Выключить=Turn off
 Изменить=Change
 Будильник: %s=Alarm: %s
+Когда: %s или %s?=When: %s or %s?
+Другая дата=Another date
