@@ -2,7 +2,12 @@ package ua.smartreminder
 
 import android.content.Context
 import android.speech.tts.TextToSpeech
-import android.widget.Toast
+import android.util.Log
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import java.net.URL
@@ -11,6 +16,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
@@ -177,35 +183,53 @@ suspend fun loadWeather(c: Context): Weather? = withContext(Dispatchers.IO) {
     val con = URL("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,precipitation,weather_code" +
       "&daily=temperature_2m_min,temperature_2m_max,precipitation_probability_max,weather_code&timezone=auto&forecast_days=16")
       .openConnection().apply { connectTimeout = 8000; readTimeout = 8000 }
-    val j = JSONObject(con.getInputStream().bufferedReader().use { it.readText() })
-    val now = j.getJSONObject("current"); val d = j.getJSONObject("daily")
-    val days = (0 until d.getJSONArray("time").length()).associate {
-      LocalDate.parse(d.getJSONArray("time").getString(it)) to Sky(d.getJSONArray("temperature_2m_min").getDouble(it).roundToInt(),
-        d.getJSONArray("temperature_2m_max").getDouble(it).roundToInt(), d.getJSONArray("precipitation_probability_max").optInt(it),
-        d.getJSONArray("weather_code").optInt(it))
-    }
-    Weather(now.getDouble("temperature_2m").roundToInt(), now.getDouble("precipitation"), now.getInt("weather_code"), days)
+    parseWeather(JSONObject(con.getInputStream().bufferedReader().use { it.readText() }))
   } catch (e: kotlinx.coroutines.CancellationException) { throw e
-  } catch (e: Exception) { null }
+  } catch (e: Exception) { Log.w("SmartReminder", "Погода не загружена", e); null }
 }
 
-/** Озвучивает ответ; текст на экран не выводится. */
+/** День без значений пропускается и не лишает ответа остальные дни и текущую погоду. */
+fun parseWeather(j: JSONObject): Weather {
+  val now = j.getJSONObject("current"); val d = j.getJSONObject("daily")
+  val time = d.getJSONArray("time")
+  val min = d.getJSONArray("temperature_2m_min"); val max = d.getJSONArray("temperature_2m_max")
+  val days = (0 until time.length()).filter { !min.isNull(it) && !max.isNull(it) }.associate {
+    LocalDate.parse(time.getString(it)) to Sky(min.getDouble(it).roundToInt(), max.getDouble(it).roundToInt(),
+      d.getJSONArray("precipitation_probability_max").optInt(it), d.getJSONArray("weather_code").optInt(it))
+  }
+  return Weather(now.getDouble("temperature_2m").roundToInt(), now.optDouble("precipitation", 0.0), now.optInt("weather_code", -1), days)
+}
+
+/** Озвучивает ответ. Если озвучить не получилось, показывает его текстом, чтобы ответ не пропал. */
 @Composable fun rememberSpeaker(): (String) -> Unit {
   val c = LocalContext.current
   var ready by remember { mutableStateOf<Boolean?>(null) }
   var pending by remember { mutableStateOf<String?>(null) }
+  var unread by remember { mutableStateOf<Pair<String, String>?>(null) } // причина и текст ответа
   val tts = remember { TextToSpeech(c.applicationContext) { ready = it == TextToSpeech.SUCCESS } }
   DisposableEffect(tts) { onDispose { tts.shutdown() } }
   LaunchedEffect(ready, pending) {
     val text = pending ?: return@LaunchedEffect
-    val ok = ready ?: return@LaunchedEffect // движок ещё запускается
-    if (ok && tts.setLanguage(Locale.forLanguageTag(grammar(appLang()).speech)) >= TextToSpeech.LANG_AVAILABLE) {
-      tts.stop()
-      // движок ограничивает длину одной реплики, поэтому читаем по предложениям
-      text.split(Regex("(?<=\\.) ")).forEachIndexed { i, s -> tts.speak(s, TextToSpeech.QUEUE_ADD, null, "answer$i") }
+    if (ready == null) delay(5000) // движок ещё запускается; если ответит раньше, эффект начнётся заново
+    val problem = when {
+      ready != true -> "Синтез речи не запустился: проверьте его в настройках телефона"
+      tts.setLanguage(Locale.forLanguageTag(grammar(appLang()).speech)) < TextToSpeech.LANG_AVAILABLE ->
+        "Нет голоса для этого языка: проверьте синтез речи в настройках телефона"
+      else -> {
+        tts.stop()
+        // движок ограничивает длину одной реплики, поэтому читаем по предложениям
+        val results = text.split(Regex("(?<=\\.) ")).mapIndexed { i, s -> tts.speak(s, TextToSpeech.QUEUE_ADD, null, "answer$i") }
+        if (TextToSpeech.ERROR in results) "Не удалось озвучить ответ: проверьте синтез речи в настройках телефона" else null
+      }
     }
-    else Toast.makeText(c, tr("Нет голоса для этого языка: проверьте синтез речи в настройках телефона"), Toast.LENGTH_LONG).show()
+    if (problem != null) { Log.w("SmartReminder", problem); unread = problem to text }
     pending = null
+  }
+  unread?.let { (problem, text) ->
+    AlertDialog({ unread = null },
+      title = { Text(tr(problem), fontSize = 16.sp) },
+      text = { Text(text, Modifier.verticalScroll(rememberScrollState())) },
+      confirmButton = { TextButton({ unread = null }) { Text(tr("Закрыть")) } })
   }
   return { pending = it }
 }

@@ -156,3 +156,5 @@
 Когда: %s или %s?=When: %s or %s?
 Другая дата=Another date
 Нет голоса для этого языка: проверьте синтез речи в настройках телефона=No voice for this language: check speech synthesis in the phone settings
+Синтез речи не запустился: проверьте его в настройках телефона=Speech synthesis did not start: check it in the phone settings
+Не удалось озвучить ответ: проверьте синтез речи в настройках телефона=Could not read the answer aloud: check speech synthesis in the phone settings
