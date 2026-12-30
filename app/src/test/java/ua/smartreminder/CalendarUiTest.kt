@@ -44,9 +44,10 @@ class CalendarUiTest {
   @Test fun settingsOrder() {
     prefs(androidx.test.core.app.ApplicationProvider.getApplicationContext()).edit().putString("country", "UA").commit()
     rule.setContent { MaterialTheme(ObsidianColors) { Home(0, true) {} } }
+    rule.onNodeWithText("Светлая тема").assertDoesNotExist() // на главном экране переключателя нет
     rule.onNodeWithText("Настройки").performClick()
     fun top(text: String) = rule.onNodeWithText(text).getUnclippedBoundsInRoot().top
-    val order = listOf("Вибрация", "Проверить сигнал", "Умные подсказки", "Регион", "Будильник", "Разрешения", "Работа без ограничений батареи")
+    val order = listOf("Вибрация", "Проверить сигнал", "Умные подсказки", "Регион", "Будильник", "Светлая тема", "Разрешения", "Работа без ограничений батареи")
     order.zipWithNext().forEach { (a, b) -> assertTrue("$a выше $b", top(a) < top(b)) }
     rule.onNodeWithText("GB").assertDoesNotExist()
   }

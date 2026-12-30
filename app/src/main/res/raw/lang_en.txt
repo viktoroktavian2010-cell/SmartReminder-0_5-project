@@ -2,6 +2,7 @@
 Уведомления=Notifications
 Уведомления Android=Android notifications
 Звук=Sound
+Светлая тема=Light theme
 Вибрация=Vibration
 Проверить сигнал=Test sound
 Разрешения=Permissions
