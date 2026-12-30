@@ -50,4 +50,13 @@ class CalendarUiTest {
     order.zipWithNext().forEach { (a, b) -> assertTrue("$a выше $b", top(a) < top(b)) }
     rule.onNodeWithText("GB").assertDoesNotExist()
   }
+
+  @Test fun todayListIsAboveTheOtherBlocks() {
+    prefs(androidx.test.core.app.ApplicationProvider.getApplicationContext()).edit().putString("country", "UA").commit()
+    rule.setContent { MaterialTheme(ObsidianColors) { Home(0, true) {} } }
+    fun top(text: String) = rule.onNodeWithText(text).getUnclippedBoundsInRoot().top
+    val empty = top("Здесь пока пусто. Нажмите «Добавить»")
+    assertTrue(top("Сегодня") < empty)
+    assertTrue(empty < top("Задач на сегодня: 0"))
+  }
 }
