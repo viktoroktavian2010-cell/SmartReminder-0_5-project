@@ -13,9 +13,16 @@
 
 В Windows используйте `gradlew.bat testDebugUnitTest assembleDebug`.
 
-Проверенная сборка v0.3: на JDK 17 задачи `testDebugUnitTest assembleDebug` завершились успешно; APK версии `0.3` (`versionCode=3`) находится по пути `app/build/outputs/apk/debug/app-debug.apk`.
+APK: `app/build/outputs/apk/debug/app-debug.apk`, в GitHub Actions это артефакт `apk`.
 
-## Тип подписи
-Это **debug APK**, подписанный локальным debug-сертификатом. Сертификат v0.3 совпадает с сертификатом APK 0.2 из прежнего архива, поэтому обновление поверх именно той сборки совместимо. Если установлен APK с другим сертификатом, Android не позволит обновить его поверх приложения; перед удалением старой версии учитывайте риск потери локальных данных.
+## Ключ подписи
+Чтобы новый APK из GitHub Actions устанавливался поверх старого, нужен постоянный ключ. Создать один раз (нужен JDK; `base64 -w0` работает в Linux и Git Bash):
 
-При обновлении с версии `0.1` (versionCode 1) на эту версию (versionCode 3) Room migration 1→2 сохраняет существующие строки задач; реальная миграция на устройстве не тестировалась. Для воспроизведения нового звука приложение использует каналы `normal_v3` и `urgent_v3`; Android не меняет звук уже существующего канала автоматически.
+```sh
+keytool -genkeypair -keystore app.keystore -alias smartreminder -keyalg RSA -keysize 2048 -validity 10000
+base64 -w0 app.keystore
+```
+
+В GitHub: Settings → Secrets and variables → Actions добавить `KEYSTORE_BASE64` (вывод второй команды), `KEYSTORE_PASSWORD` и `KEY_ALIAS` (`smartreminder`). Файл и пароль сохраните отдельно и не загружайте в репозиторий.
+
+Без этих секретов APK подписывается временным ключом. Переход на постоянный ключ один раз потребует удалить старое приложение, при этом локальные задачи сотрутся.

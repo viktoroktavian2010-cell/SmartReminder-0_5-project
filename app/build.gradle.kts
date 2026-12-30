@@ -5,6 +5,15 @@ plugins {
 android {
   namespace = "ua.smartreminder"; compileSdk = 35
   defaultConfig { applicationId = "ua.smartreminder"; minSdk = 26; targetSdk = 35; versionCode = 5; versionName = "0.5" }
+  // постоянный ключ из секретов GitHub; без него действует обычный debug-ключ машины
+  System.getenv("KEYSTORE_FILE")?.takeIf { it.isNotEmpty() }?.let { path ->
+    signingConfigs.getByName("debug") {
+      storeFile = file(path)
+      storePassword = System.getenv("KEYSTORE_PASSWORD")
+      keyAlias = System.getenv("KEY_ALIAS")
+      keyPassword = System.getenv("KEYSTORE_PASSWORD")
+    }
+  }
   buildFeatures { compose = true }
   testOptions { unitTests.isIncludeAndroidResources = true }
   compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
