@@ -17,6 +17,7 @@ class Grammar(
   val urgent: String, val important: String,
   val prefixes: List<String>,
   val nextWeekday: String, val weekend: String, val weekendDays: List<String>,
+  val separators: String, // чем в речи соединяют две задачи
 ) {
   private val word = numbers.keys.sortedByDescending { it.length }.joinToString("|") // «тридцать» раньше «три»
   private val tens = numbers.filterValues { it >= 20 && it % 10 == 0 }.keys.joinToString("|")
@@ -53,7 +54,8 @@ private val ru: Grammar = run {
     listOf(listOf("позвон", "звонок", "набрать"), listOf("купи", "магазин"), listOf("встреч", "собрани"),
       listOf("оплат", "заплат", "счет", "счёт"), listOf("дом", "убра", "постира", "полить")),
     "срочн\\S*", "важн\\S*", listOf("напомни мне ", "напомни "),
-    " (в|во) следующ(?:ий|ую|ее) (${alt(weekdays)})(?= )", " на выходных(?= )", listOf("в субботу", "в воскресенье"))
+    " (в|во) следующ(?:ий|ую|ее) (${alt(weekdays)})(?= )", " на выходных(?= )", listOf("в субботу", "в воскресенье"),
+    "а также|а потом|потом|затем|и")
 }
 
 private val uk: Grammar = run {
@@ -84,7 +86,8 @@ private val uk: Grammar = run {
     listOf(listOf("подзвон", "зателефон", "дзвін", "набрати"), listOf("купи", "магазин"), listOf("зустр", "збор", "нарад"),
       listOf("оплат", "сплат", "заплат", "рахун"), listOf("дім", "вдома", "прибра", "випрати", "полити")),
     "термінов\\S*", "важлив\\S*", listOf("нагадай мені ", "нагадай "),
-    " (в|у) наступн(?:ий|у) (${alt(weekdays)})(?= )", " на вихідних(?= )", listOf("в суботу", "в неділю"))
+    " (в|у) наступн(?:ий|у) (${alt(weekdays)})(?= )", " на вихідних(?= )", listOf("в суботу", "в неділю"),
+    "а також|а потім|потім|потом|та|й|і")
 }
 
 private val en: Grammar = run {
@@ -109,7 +112,8 @@ private val en: Grammar = run {
     listOf(listOf("call", "phone"), listOf("buy", "shop", "store"), listOf("meet", "appointment"),
       listOf("pay", "bill", "invoice"), listOf("clean", "laundry", "water the", "home")),
     "urgent(?:ly)?", "important", listOf("remind me to ", "remind me "),
-    " (?:on )?next (${alt(weekdays)})(?= )", " (?:on the|at the|this|on) weekend(?= )", listOf("on saturday", "on sunday"))
+    " (?:on )?next (${alt(weekdays)})(?= )", " (?:on the|at the|this|on) weekend(?= )", listOf("on saturday", "on sunday"),
+    "and then|and also|and|then|also")
 }
 
 fun grammar(lang: String) = when (lang) { "uk" -> uk; "en" -> en; else -> ru }
@@ -132,4 +136,51 @@ fun voiceChoices(phrase: String, now: ZonedDateTime = ZonedDateTime.now(), lang:
     g.weekendDays.map { parseVoice(text.replaceRange(weekend.range, " $it").trim(), now, lang) }.sortedBy { it.dueAt }
   }
   return if (options.all { it.nextAlarm > 0 }) options else emptyList()
+}
+
+/** Одна задача из фразы и момент, от которого считать её дату. */
+data class Part(val text: String, val now: ZonedDateTime, val unsureDay: Boolean = false)
+
+/**
+ * Делит фразу на задачи: «завтра в 10 позвонить маме и в 15 встреча». Часть считается отдельной задачей,
+ * только если в ней есть и название, и своя дата или время, поэтому «хлеб и молоко» не делится.
+ * Задача без дня получает день предыдущей.
+ */
+fun splitTasks(phrase: String, now: ZonedDateTime = ZonedDateTime.now(), lang: String = "ru"): List<Part> {
+  val g = grammar(lang)
+  val whole = listOf(Part(phrase, now))
+  val text = " ${phrase.lowercase().trimEnd('.', '!', '?')} "
+  fun has(patterns: List<String>, s: String) = patterns.any { Regex(it).containsMatchIn(s) }
+  fun hasDay(s: String) = g.unclear.containsMatchIn(s) || has(g.days.map { " $it(?= )" } +
+    g.weekdays.map { " ${g.weekdayPrefix}$it(?= )" } + g.dates.map { it.first } + g.nextWeekday + g.weekend, s)
+  fun hasTime(s: String) = has(g.times + g.relative, s)
+  fun complete(s: String): Boolean {
+    val d = g.digits(" ${s.trim()} ")
+    return (hasDay(d) || hasTime(d)) && parseVoice(s.trim(), now, lang).title.isNotBlank()
+  }
+  val cuts = Regex("(?:[;,]|\\.(?= ))(?: (?:${g.separators})(?= ))?| (?:${g.separators})(?= )").findAll(text).toList()
+  val parts = mutableListOf<IntRange>()
+  var start = 0
+  for (end in cuts.map { it.range.first to it.range.last + 1 } + (text.length to text.length)) {
+    if (complete(text.substring(start, end.first))) { parts.add(start until end.first); start = end.second }
+  }
+  if (parts.size < 2) return whole
+  if (start < text.length) parts[parts.lastIndex] = parts.last().first until text.length // хвост без даты
+
+  val result = mutableListOf<Part>()
+  var day: ZonedDateTime? = null // начало дня предыдущей задачи
+  var unsure = false
+  for (range in parts) {
+    val s = text.substring(range.first, range.last + 1).trim()
+    val d = g.digits(" $s ")
+    val own = hasDay(d) || Regex(g.relative).containsMatchIn(d)
+    val part = if (own) Part(s, now) else Part(s, day ?: now, unsure)
+    result.add(part)
+    if (own) {
+      val task = parseVoice(s, now, lang)
+      unsure = task.nextAlarm == 0L || voiceChoices(s, now, lang).isNotEmpty()
+      day = if (unsure) null else Instant.ofEpochMilli(task.dueAt).atZone(now.zone).toLocalDate().atStartOfDay(now.zone).takeIf { it.isAfter(now) }
+    }
+  }
+  return result
 }

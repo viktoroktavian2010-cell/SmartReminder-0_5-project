@@ -45,4 +45,15 @@ class LanguagesTest {
     assertEquals(listOf(jan(2, 9), jan(3, 9)), dates("en", "cleaning this weekend"))
     assertEquals(emptyList<LocalDateTime>(), dates("ru", "встреча в пятницу в 15"))
   }
+  @Test fun severalTasksAreTakenOneByOne() {
+    fun all(lang: String, phrase: String) = splitTasks(phrase, now, lang).map { val t = parseVoice(it.text, it.now, lang); t.title to local(t.dueAt) }
+    assertEquals(listOf("Позвонить маме" to dec(31, 10), "Встреча" to jan(1, 15)), all("ru", "завтра в 10 позвонить маме и в пятницу в 15 встреча"))
+    assertEquals(listOf("Позвонить маме" to dec(31, 10), "Встреча" to dec(31, 15)), all("ru", "напомни мне завтра в 10 позвонить маме, а потом в 15 встреча"))
+    assertEquals(listOf("Купить хлеб и молоко" to dec(31, 10), "Позвонить папе" to dec(31, 18)), all("ru", "купить хлеб и молоко завтра в 10 и в 18 позвонить папе"))
+    assertEquals(listOf("Подзвонити мамі" to dec(31, 10), "Зустріч" to dec(31, 15)), all("uk", "завтра о 10 подзвонити мамі та о 15 зустріч"))
+    assertEquals(listOf("Call mom" to dec(31, 10), "Meeting" to jan(1, 15)), all("en", "call mom tomorrow at 10 and then meeting on Friday at 3 pm"))
+    listOf("купить хлеб и молоко завтра в 10", "позвонить маме завтра в 10 и купить хлеб", "встреча в пятницу, в 15")
+      .forEach { assertEquals(it, 1, splitTasks(it, now).size) }
+    assertEquals(true, splitTasks("встреча в следующую пятницу в 10 и в 15 звонок", now)[1].unsureDay)
+  }
 }
