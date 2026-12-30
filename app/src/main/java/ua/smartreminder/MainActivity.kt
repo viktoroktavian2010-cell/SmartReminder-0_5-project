@@ -82,9 +82,8 @@ class MainActivity : ComponentActivity() {
       val colors = if (dark) ObsidianColors else PearlColors
       MaterialTheme(colors) { Surface(Modifier.fillMaxSize(), color = colors.background) {
         Column(Modifier.background(appBackground()).safeDrawingPadding()) {
-          warning?.let { w -> TextButton({ fix?.let { startActivity(it) } }) { Text(w) } }
           NetStatus()
-          Home(focus, dark) { dark = !dark; prefs.edit().putBoolean("dark", dark).apply() }
+          Home(focus, dark, warning, { fix?.let { startActivity(it) } }) { dark = !dark; prefs.edit().putBoolean("dark", dark).apply() }
         }
       } }
     }
@@ -108,7 +107,7 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
     }
   }
 
-@Composable fun Home(focus: Int, dark: Boolean, toggle: () -> Unit) {
+@Composable fun Home(focus: Int, dark: Boolean, alert: String? = null, onAlert: () -> Unit = {}, toggle: () -> Unit) {
   val c = LocalContext.current; val scope = rememberCoroutineScope()
   val all by remember { Db.dao(c).observe() }.collectAsState(emptyList())
   var tab by remember { mutableIntStateOf(if (focus != 0) 1 else 0) }
@@ -236,21 +235,9 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
           }
         }
       }
-      // на главной всё остальное идёт после списка дел
+      // под списком дел, по важности: выключенные уведомления, категории (первыми звонки), подсказки, дата
+      alert?.let { text -> item { TextButton(onAlert, Modifier.fillMaxWidth().glass()) { Text(text) } } }
       if (!calendar) {
-        item {
-          Row(Modifier.fillMaxWidth().glass().clickable { calendar = true }.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            LineIcon(CAL, 30.dp)
-            Column(Modifier.weight(1f).padding(start = 14.dp)) {
-              Text(fmt("EEEE, d MMMM", now))
-              Text(tr("Задач на сегодня: %s", all.count { !it.done && day(it.dueAt) == today }), color = muted, fontSize = 13.sp)
-            }
-            Text("›", color = MaterialTheme.colorScheme.primary, fontSize = 26.sp)
-          }
-        }
-        item { AssistantCard(all) }
-        item { Adaptive.Card() }
         item {
           Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             categories.indices.chunked(2).forEach { row ->
@@ -265,6 +252,19 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
                 }
               }
             }
+          }
+        }
+        item { AssistantCard(all) }
+        item { Adaptive.Card() }
+        item {
+          Row(Modifier.fillMaxWidth().glass().clickable { calendar = true }.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            LineIcon(CAL, 30.dp)
+            Column(Modifier.weight(1f).padding(start = 14.dp)) {
+              Text(fmt("EEEE, d MMMM", now))
+              Text(tr("Задач на сегодня: %s", all.count { !it.done && day(it.dueAt) == today }), color = muted, fontSize = 13.sp)
+            }
+            Text("›", color = MaterialTheme.colorScheme.primary, fontSize = 26.sp)
           }
         }
       }
