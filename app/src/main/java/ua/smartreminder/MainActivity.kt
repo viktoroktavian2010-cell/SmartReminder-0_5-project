@@ -140,7 +140,6 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
               Row { Text("Smart", fontSize = 16.sp, softWrap = false); Box(Modifier.size(5.dp).background(Gold, RoundedCornerShape(3.dp))) }
               Text("Reminder", fontSize = 16.sp, softWrap = false)
             }
-            AlarmButton()
             WeatherButton()
             VoiceButton { phrase ->
               val query = parseQuery(phrase, LocalDate.now())
@@ -375,15 +374,20 @@ fun pickDateTime(c: android.content.Context, from: Long, dark: Boolean, result: 
           Text(tr("Вибрация"), Modifier.weight(1f))
           Switch(vib, { vib = it; prefs(c).edit().putBoolean("vib", it).apply(); createChannels(c) })
         }
+        OutlinedButton({ testNotification(c) }, Modifier.fillMaxWidth()) { Text(tr("Проверить сигнал")) }
         Adaptive.Settings()
         RegionSettings()
         VolumeControl()
         CalendarSyncButton()
-        OutlinedButton({ testNotification(c) }, Modifier.fillMaxWidth()) { Text(tr("Проверить сигнал")) }
+        AlarmSettings()
         Text(tr("Разрешения"))
         status(tr("Точное время"), exact, if (Build.VERSION.SDK_INT >= 31) Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkg)
           else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg))
-        status(tr("Работа без ограничений батареи"), battery, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        // название длинное, поэтому кнопка стоит под ним
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+          Text(tr("Работа без ограничений батареи"), color = MaterialTheme.colorScheme.primary, fontSize = 14.sp)
+          TextButton({ c.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }) { Text(if (battery) "✓" else tr("Настроить")) }
+        }
       }
     })
 }
