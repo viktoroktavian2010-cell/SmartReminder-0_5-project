@@ -24,4 +24,19 @@ class TodayTest {
   }
   @Test fun weatherNow() = assertEquals("Сейчас 2 градуса, пасмурно, осадков нет.",
     answer(q("какая погода"), emptyList(), Weather(2, 0.0, 3, emptyMap()), at(29, 8), z))
+  @Test fun weatherQuestionsDoNotBecomeTasks() {
+    listOf("ru" to "какая погода в пятницу", "ru" to "скажи мне погоду", "ru" to "какая погода на выходных", "ru" to "какая погода в Одессе",
+      "uk" to "яка погода сьогодні", "uk" to "чи буде дощ у п'ятницю", "uk" to "що у мене завтра",
+      "en" to "what's the weather like today", "en" to "will it rain on Friday", "en" to "what do I have tomorrow")
+      .forEach { (lang, s) -> assertNotNull(s, parseQuery(s, today, lang)) }
+    listOf("ru" to "купить зонт завтра", "uk" to "купити парасолю завтра", "en" to "buy an umbrella tomorrow", "en" to "call mom on Friday")
+      .forEach { (lang, s) -> assertNull(s, parseQuery(s, today, lang)) }
+    assertEquals(LocalDate.of(2027, 1, 1), q("какая погода в пятницу").from)
+    assertEquals(LocalDate.of(2027, 1, 2), q("какая погода на выходных").from)
+  }
+  @Test fun answersInTheAppLanguage() {
+    val w = Weather(2, 0.0, 3, emptyMap())
+    assertEquals("Зараз 2 градуси, хмарно, опадів немає.", answer(parseQuery("яка погода", today, "uk")!!, emptyList(), w, at(29, 8), z, "uk"))
+    assertEquals("Now 2 degrees, overcast, no precipitation.", answer(parseQuery("what's the weather", today, "en")!!, emptyList(), w, at(29, 8), z, "en"))
+  }
 }

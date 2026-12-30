@@ -164,9 +164,13 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
             }
             WeatherButton()
             VoiceButton { phrase ->
-              val query = parseQuery(phrase, LocalDate.now())
+              val query = parseQuery(phrase, LocalDate.now(), appLang())
               if (query != null) {
-                scope.launch { speak(answer(query, Db.dao(c).active(), loadWeather(c), System.currentTimeMillis())) }
+                scope.launch {
+                  // прогноз всегда для выбранного города, поэтому называем его
+                  val city = if (query.weather) tr(prefs(c).getString("city", "Одесса")!!) + ". " else ""
+                  speak(city + answer(query, Db.dao(c).active(), loadWeather(c), System.currentTimeMillis(), lang = appLang()))
+                }
                 return@VoiceButton
               }
               queue = splitTasks(phrase, lang = appLang())

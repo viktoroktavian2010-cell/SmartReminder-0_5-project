@@ -155,3 +155,4 @@
 Будильник: %s=Alarm: %s
 Когда: %s или %s?=When: %s or %s?
 Другая дата=Another date
+Нет голоса для этого языка: проверьте синтез речи в настройках телефона=No voice for this language: check speech synthesis in the phone settings
