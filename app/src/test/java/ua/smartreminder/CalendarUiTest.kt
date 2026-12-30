@@ -54,10 +54,11 @@ class CalendarUiTest {
 
   @Test fun todayListIsAboveTheOtherBlocks() {
     prefs(androidx.test.core.app.ApplicationProvider.getApplicationContext()).edit().putString("country", "UA").commit()
-    rule.setContent { MaterialTheme(ObsidianColors) { Home(0, true) {} } }
+    rule.setContent { MaterialTheme(ObsidianColors) { Home(0, true, alert = "Уведомления выключены") {} } }
     fun top(text: String) = rule.onNodeWithText(text).getUnclippedBoundsInRoot().top
     val empty = top("Здесь пока пусто. Нажмите «Добавить»")
     assertTrue(top("Сегодня") < empty)
-    assertTrue(empty < top("Задач на сегодня: 0"))
+    assertTrue(empty < top("Уведомления выключены"))
+    assertTrue(top("Уведомления выключены") < top("Звонки"))
   }
 }
