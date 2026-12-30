@@ -116,12 +116,25 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
   var settings by remember { mutableStateOf(false) }
   val free = holidays()
   val speak = rememberSpeaker()
-  var heard by remember { mutableStateOf<String?>(null) }
-  var asked by remember { mutableStateOf<Pair<String, List<Task>>?>(null) } // фраза и два варианта даты
+  var heard by remember { mutableStateOf<Part?>(null) }
+  var asked by remember { mutableStateOf<Pair<Part, List<Task>>?>(null) } // задача и два варианта даты
+  var queue by remember { mutableStateOf<List<Part>>(emptyList()) } // ещё не разобранные задачи из той же фразы
   fun remind(task: Task) {
     val time = System.currentTimeMillis()
     scope.launch { Reminders.add(c, task.copy(nextAlarm = alarmFor(task.dueAt, 0, time))) }
     Toast.makeText(c, tr("Напомним %s: %s", fmt("d MMMM, HH:mm", task.dueAt), task.title), Toast.LENGTH_LONG).show()
+  }
+  // задачи разбираются по очереди: понятные сохраняются сразу, на остальных открывается вопрос или форма
+  fun nextPart() {
+    while (queue.isNotEmpty()) {
+      val part = queue.first()
+      queue = queue.drop(1)
+      val choices = voiceChoices(part.text, part.now, appLang())
+      if (choices.size == 2 && choices[0].title.isNotBlank()) { asked = part to choices; return }
+      val task = parseVoice(part.text, part.now, appLang())
+      if (!part.unsureDay && task.title.isNotBlank() && task.nextAlarm > 0 && task.dueAt > System.currentTimeMillis()) remind(task)
+      else { heard = part; return }
+    }
   }
   var adding by remember { mutableStateOf(false) }
   var eventDay by remember { mutableStateOf<LocalDate?>(null) }
@@ -156,12 +169,8 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
                 scope.launch { speak(answer(query, Db.dao(c).active(), loadWeather(c), System.currentTimeMillis())) }
                 return@VoiceButton
               }
-              val choices = voiceChoices(phrase, lang = appLang())
-              if (choices.size == 2 && choices[0].title.isNotBlank()) { asked = phrase to choices; return@VoiceButton }
-              val task = parseVoice(phrase, lang = appLang())
-              if (task.title.isNotBlank() && task.nextAlarm > 0 && task.dueAt > System.currentTimeMillis()) {
-                remind(task)
-              } else heard = phrase
+              queue = splitTasks(phrase, lang = appLang())
+              nextPart()
             }
           }
           if (!calendar) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
@@ -287,24 +296,26 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
     }
   }
   if (settings) SettingsDialog(dark, toggle) { settings = false }
-  asked?.let { (phrase, choices) ->
+  asked?.let { (part, choices) ->
     val (first, second) = choices.map { fmt("EEEE, d MMMM, HH:mm", it.dueAt) }
-    AlertDialog({ asked = null },
+    AlertDialog({ asked = null; nextPart() },
       title = { Text(choices[0].title) },
       text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
           Text(tr("Когда: %s или %s?", first, second))
           choices.forEach { task ->
-            OutlinedButton({ asked = null; remind(task) }, Modifier.fillMaxWidth()) { Text(fmt("EEEE, d MMMM, HH:mm", task.dueAt)) }
+            OutlinedButton({ asked = null; remind(task); nextPart() }, Modifier.fillMaxWidth()) { Text(fmt("EEEE, d MMMM, HH:mm", task.dueAt)) }
           }
         }
       },
-      confirmButton = { TextButton({ asked = null; heard = phrase }) { Text(tr("Другая дата")) } },
-      dismissButton = { TextButton({ asked = null }) { Text(tr("Отмена")) } })
+      confirmButton = { TextButton({ asked = null; heard = part }) { Text(tr("Другая дата")) } },
+      dismissButton = { TextButton({ asked = null; nextPart() }) { Text(tr("Отмена")) } })
   }
-  heard?.let { phrase ->
-    val draft = remember(phrase) { parseVoice(phrase, lang = appLang()) }
-    AddDialog(null, draft.category, dark, { heard = null }, draft) { scope.launch { Reminders.add(c, it) }; heard = null }
+  heard?.let { part ->
+    key(part) {
+      val draft = remember { parseVoice(part.text, part.now, appLang()) }
+      AddDialog(null, draft.category, dark, { heard = null; nextPart() }, draft) { scope.launch { Reminders.add(c, it) }; heard = null; nextPart() }
+    }
   }
   if (adding) AddDialog(eventDay, maxOf(cat, 0), dark, { adding = false }) { scope.launch { Reminders.add(c, it) }; adding = false }
   editing?.let { old ->
