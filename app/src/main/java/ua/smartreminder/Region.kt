@@ -17,6 +17,9 @@ import org.json.JSONArray
 
 private var lang = "ru"
 
+/** Язык приложения: на нём же распознаётся и разбирается речь. */
+fun appLang() = lang
+
 /** "" означает язык системы. */
 fun applyLanguage(c: Context) {
   val chosen = prefs(c).getString("lang", "")!!.ifEmpty { Resources.getSystem().configuration.locales[0].language }
