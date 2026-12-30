@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.*
 import java.text.SimpleDateFormat
 import java.util.*
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 import androidx.activity.SystemBarStyle
@@ -122,7 +123,10 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
   var editing by remember { mutableStateOf<Task?>(null) }
   var month by remember { mutableStateOf(YearMonth.now()) }
   var chosen by remember { mutableStateOf(LocalDate.now()) }
-  val now = System.currentTimeMillis(); val today = LocalDate.now()
+  // раз в 15 секунд обновляем время, чтобы просрочка отмечалась и на открытом экране
+  var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+  LaunchedEffect(all) { while (true) { now = System.currentTimeMillis(); delay(15_000) } }
+  val today = LocalDate.now()
   val muted = MaterialTheme.colorScheme.onSurfaceVariant
   val shown = if (calendar) all.filter { day(it.dueAt) == chosen }
     else all.filter { cat < 0 || it.category == cat }.filter {
@@ -156,14 +160,10 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
             }
             RoundButton(if (dark) SUN else MOON, toggle)
           }
-          if (!calendar) Row(Modifier.fillMaxWidth().glass().clickable { calendar = true }.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            LineIcon(CAL, 30.dp)
-            Column(Modifier.weight(1f).padding(start = 14.dp)) {
-              Text(fmt("EEEE, d MMMM", now))
-              Text(tr("Задач на сегодня: %s", all.count { !it.done && day(it.dueAt) == today }), color = muted, fontSize = 13.sp)
+          if (!calendar) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+            listOf("Сегодня", "Активные", "Истекло", tr("Готово")).forEachIndexed { i, name ->
+              Box(Modifier.glass(tab == i, 24.dp).clickable { tab = i }.heightIn(min = 48.dp).padding(horizontal = 18.dp), Alignment.Center) { Text(tr(name)) }
             }
-            Text("›", color = MaterialTheme.colorScheme.primary, fontSize = 26.sp)
           }
         }
       }
@@ -197,37 +197,16 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
           }
         }
         }
-      } else item {
-        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-          Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-            listOf("Сегодня", "Активные", "Истекло", tr("Готово")).forEachIndexed { i, name ->
-              Box(Modifier.glass(tab == i, 24.dp).clickable { tab = i }.heightIn(min = 48.dp).padding(horizontal = 18.dp), Alignment.Center) { Text(tr(name)) }
-            }
-          }
-          categories.indices.chunked(2).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-              row.forEach { i ->
-                Column(Modifier.weight(1f).glass(cat == i).clickable { cat = if (cat == i) -1 else i }.padding(16.dp),
-                  Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
-                  LineIcon(categoryIcons[i], 32.dp)
-                  Text(tr(categories[i].substringAfter(" ")))
-                  Text("${all.count { !it.done && it.category == i }}", color = muted, fontSize = 13.sp)
-                }
-              }
-            }
-          }
-        }
       }
       // в календаре кнопка стоит по центру сразу под сеткой дат
       if (calendar) item {
         Box(Modifier.fillMaxWidth().padding(top = 4.dp), Alignment.Center) { AddButton { eventDay = chosen; adding = true } }
       }
       if (calendar) free[chosen]?.let { name -> item { Text("★ $name", color = MaterialTheme.colorScheme.primary) } }
-      if (!calendar) item { AssistantCard(all) }
-      if (!calendar) item { Adaptive.Card() }
       if (shown.isEmpty()) item { Text(if (calendar) tr("На этот день событий нет") else tr("Здесь пока пусто. Нажмите «Добавить»"), color = muted) }
       items(shown, key = { it.id }) { t ->
         var menu by remember { mutableStateOf(false) }
+        val overdue = !t.done && t.dueAt < now
         Card(Modifier.pointerInput(t.id) {
           var x = 0f
           detectHorizontalDragGestures(onDragStart = { x = 0f }, onDragEnd = {
@@ -235,14 +214,14 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
               Reminders.stop(c, t.id); Toast.makeText(c, tr("Повторы отключены"), Toast.LENGTH_SHORT).show()
             }
           }) { _, d -> x += d }
-        }.glass().border(1.5.dp, MaterialTheme.colorScheme.error, RoundedCornerShape(20.dp)), colors = CardDefaults.cardColors(Color.Transparent)) {
+        }.glass().then(if (overdue) Modifier.border(1.5.dp, MaterialTheme.colorScheme.error, RoundedCornerShape(20.dp)) else Modifier), colors = CardDefaults.cardColors(Color.Transparent)) {
           Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             Checkbox(t.done, { scope.launch { if (t.done) Reminders.restore(c, t.id) else Reminders.done(c, t.id, t.seriesAt) } })
             Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
               Text(listOf("", "❗ ", "‼️ ")[t.priority] + t.title, fontSize = 17.sp,
                 textDecoration = if (t.done) TextDecoration.LineThrough else null)
               Text("${fmt("d MMM, HH:mm", t.dueAt)}, ${tr(categories[t.category])}" + if (t.lead > 0) tr(". Напомним за день") else "",
-                color = if (!t.done && t.dueAt < now) MaterialTheme.colorScheme.error else muted, fontSize = 13.sp)
+                color = if (overdue) MaterialTheme.colorScheme.error else muted, fontSize = 13.sp)
               if (t.note.isNotBlank()) Text(t.note, color = muted, fontSize = 13.sp)
             }
             Box {
@@ -253,6 +232,38 @@ fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefaul
                   DropdownMenuItem({ Text(tr("Перенести")) }, { menu = false; pickDateTime(c, t.dueAt, dark) { scope.launch { Reminders.snooze(c, t.id, it) } } })
                 }
                 DropdownMenuItem({ Text(tr("Удалить")) }, { menu = false; scope.launch { Reminders.delete(c, t.id) } })
+              }
+            }
+          }
+        }
+      }
+      // на главной всё остальное идёт после списка дел
+      if (!calendar) {
+        item {
+          Row(Modifier.fillMaxWidth().glass().clickable { calendar = true }.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            LineIcon(CAL, 30.dp)
+            Column(Modifier.weight(1f).padding(start = 14.dp)) {
+              Text(fmt("EEEE, d MMMM", now))
+              Text(tr("Задач на сегодня: %s", all.count { !it.done && day(it.dueAt) == today }), color = muted, fontSize = 13.sp)
+            }
+            Text("›", color = MaterialTheme.colorScheme.primary, fontSize = 26.sp)
+          }
+        }
+        item { AssistantCard(all) }
+        item { Adaptive.Card() }
+        item {
+          Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            categories.indices.chunked(2).forEach { row ->
+              Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                row.forEach { i ->
+                  Column(Modifier.weight(1f).glass(cat == i).clickable { cat = if (cat == i) -1 else i }.padding(16.dp),
+                    Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
+                    LineIcon(categoryIcons[i], 32.dp)
+                    Text(tr(categories[i].substringAfter(" ")))
+                    Text("${all.count { !it.done && it.category == i }}", color = muted, fontSize = 13.sp)
+                  }
+                }
               }
             }
           }
